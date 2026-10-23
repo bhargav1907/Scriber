@@ -267,7 +267,7 @@ async def _process_pipeline():
                 "llm_enabled": state.config.get("llm_cleanup_enabled", True),
             },
         })
-        print(f"[Scriber] ⚡ Completed in {total_ms}ms (Whisper: {whisper_ms}ms · LLM: {llm_ms}ms) → \"{cleaned_text[:60]}\"")
+        print(f"[Scriber] ⚡ Completed in {total_ms}ms (Whisper: {whisper_ms}ms · LLM: {llm_ms}ms)")
 
         await asyncio.sleep(2.0)
         await broadcast({"type": "state", "state": "idle"})
