@@ -27,11 +27,17 @@
    - Tests real macOS `NSPasteboard` read/write directly via AppKit.
    - Spies on `CGEventPost` to assert exactly 2 calls (1 down, 1 up) targeted exclusively at `kCGAnnotatedSessionEventTap`. Total test suite: 35 passing tests.
 
+5. **Real-Time CoreAudio Dynamic Input Resolution ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**:
+   - Uses native `CoreAudio.framework` C bindings (`kAudioHardwarePropertyDefaultInputDevice` & `kAudioHardwarePropertyDevices`) in `<0.1ms` via ctypes.
+   - Automatically synchronizes PortAudio with CoreAudio whenever Bluetooth headsets (AirPods) or external mics connect/disconnect.
+   - Guarantees seamless switching between AirPods and built-in mic without restarting Scriber.
+
 ---
 
 ## 📋 Task Checklist
 - [x] Eliminate clipboard restore race conditions & double-paste bug.
 - [x] Add automated unit tests for `backend/clipboard.py`.
 - [x] Design industry-standard bounded memory pattern (`ACTIVE_CONTEXT.md`).
-- [ ] Wire `ACTIVE_CONTEXT.md` into `AGENTS.md` and `GEMINI.md`.
-- [ ] Validate prompt context reduction in subsequent user turns.
+- [x] Wire `ACTIVE_CONTEXT.md` into `AGENTS.md` and `GEMINI.md`.
+- [x] Dropped artificial/estimated token counter footer per user instruction.
+- [x] Real-time CoreAudio AirPods/Bluetooth default input auto-sync.

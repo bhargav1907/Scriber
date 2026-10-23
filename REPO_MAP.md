@@ -13,6 +13,9 @@
 
 ### `backend/audio_recorder.py`
   > Scriber — Microphone Audio Recorder
+  - **class `AudioObjectPropertyAddress`**
+  - `def get_coreaudio_default_input_name()`
+  - `def get_coreaudio_device_count()`
   - **class `AudioRecorder`**
     - `def __init__(self, sample_rate, channels, device)`
     - `def set_device(self, device)`

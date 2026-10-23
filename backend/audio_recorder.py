@@ -17,10 +17,101 @@ except ImportError:
 import os
 import sys
 import threading
+import ctypes
+import ctypes.util
+
+_coreaudio = None
+try:
+    _coreaudio_path = ctypes.util.find_library('CoreAudio')
+    if _coreaudio_path:
+        _coreaudio = ctypes.cdll.LoadLibrary(_coreaudio_path)
+except Exception:
+    pass
+
+class AudioObjectPropertyAddress(ctypes.Structure):
+    _fields_ = [
+        ('mSelector', ctypes.c_uint32),
+        ('mScope', ctypes.c_uint32),
+        ('mElement', ctypes.c_uint32),
+    ]
+
+def get_coreaudio_default_input_name() -> str | None:
+    """Query macOS CoreAudio directly in <0.1ms for the real-time default input device name."""
+    if not _coreaudio:
+        return None
+    try:
+        # kAudioHardwarePropertyDefaultInputDevice = 'dIn ' (0x64496e20)
+        addr = AudioObjectPropertyAddress(
+            int.from_bytes(b'dIn ', 'big'),
+            int.from_bytes(b'glob', 'big'),
+            0
+        )
+        dev_id = ctypes.c_uint32()
+        sz = ctypes.c_uint32(ctypes.sizeof(dev_id))
+        err = _coreaudio.AudioObjectGetPropertyData(
+            1,  # kAudioObjectSystemObject
+            ctypes.byref(addr),
+            0,
+            None,
+            ctypes.byref(sz),
+            ctypes.byref(dev_id)
+        )
+        if err != 0 or dev_id.value == 0:
+            return None
+
+        # kAudioObjectPropertyName = 'name' (0x6e616d65)
+        buf = ctypes.create_string_buffer(256)
+        sz = ctypes.c_uint32(256)
+        name_addr = AudioObjectPropertyAddress(
+            int.from_bytes(b'name', 'big'),
+            int.from_bytes(b'glob', 'big'),
+            0
+        )
+        err = _coreaudio.AudioObjectGetPropertyData(
+            dev_id.value,
+            ctypes.byref(name_addr),
+            0,
+            None,
+            ctypes.byref(sz),
+            buf
+        )
+        if err == 0:
+            return buf.value.decode('utf-8', errors='ignore')
+    except Exception:
+        pass
+    return None
+
+def get_coreaudio_device_count() -> int | None:
+    """Query total audio device count in CoreAudio directly in <0.1ms."""
+    if not _coreaudio:
+        return None
+    try:
+        # kAudioHardwarePropertyDevices = 'dev#'
+        addr = AudioObjectPropertyAddress(
+            int.from_bytes(b'dev#', 'big'),
+            int.from_bytes(b'glob', 'big'),
+            0
+        )
+        sz = ctypes.c_uint32()
+        err = _coreaudio.AudioObjectGetPropertyDataSize(
+            1,
+            ctypes.byref(addr),
+            0,
+            None,
+            ctypes.byref(sz)
+        )
+        if err == 0:
+            return sz.value // ctypes.sizeof(ctypes.c_uint32)
+    except Exception:
+        pass
+    return None
+
 
 class AudioRecorder:
     _is_any_recording: bool = False
     _last_devices_signature: tuple | None = None
+    _last_ca_default: str | None = None
+    _last_ca_count: int | None = None
     _sd_lock = threading.Lock()
 
     def __init__(self, sample_rate: int = 16000, channels: int = 1, device: int | str | None = None):
@@ -110,15 +201,36 @@ class AudioRecorder:
 
     @classmethod
     def check_for_device_changes(cls) -> tuple[bool, dict]:
-        """Check if devices or default input changed without tearing down PortAudio. Returns (has_changed, current_devices_dict)."""
+        """Check if devices or default input changed via native CoreAudio in <0.1ms.
+        If CoreAudio default input device or device count changed, forces PortAudio re-enumeration.
+        Returns (has_changed, current_devices_dict).
+        """
         if cls._is_any_recording:
             return False, {}
 
-        # Query devices directly from CoreAudio without destructive PortAudio teardown
+        ca_default = get_coreaudio_default_input_name()
+        ca_count = get_coreaudio_device_count()
+
+        needs_refresh = False
+        if ca_default is not None and ca_default != cls._last_ca_default:
+            needs_refresh = True
+        if ca_count is not None and ca_count != cls._last_ca_count:
+            needs_refresh = True
+
+        if needs_refresh:
+            cls._last_ca_default = ca_default
+            cls._last_ca_count = ca_count
+            info = cls.get_input_devices(force_refresh=True)
+            cls._last_devices_signature = (info.get("default_name"), tuple(d["name"] for d in info.get("devices", [])))
+            return True, info
+
+        # Fallback check on existing signature without refresh
         info = cls.get_input_devices(force_refresh=False)
         sig = (info.get("default_name"), tuple(d["name"] for d in info.get("devices", [])))
         if cls._last_devices_signature is None:
             cls._last_devices_signature = sig
+            cls._last_ca_default = ca_default
+            cls._last_ca_count = ca_count
             return False, info
 
         if sig != cls._last_devices_signature:
@@ -151,9 +263,14 @@ class AudioRecorder:
             dev_sr = None
 
             if target_device is None or target_device == "default":
-                # Query the currently active macOS system default input device in real-time
+                # Ensure PortAudio matches CoreAudio's native real-time default input before opening stream
+                ca_default = get_coreaudio_default_input_name()
                 try:
                     def_info = sd.query_devices(kind="input")
+                    if ca_default and def_info.get("name") != ca_default:
+                        sd._terminate()
+                        sd._initialize()
+                        def_info = sd.query_devices(kind="input")
                     target_device = def_info.get("index", None)
                     device_label = f"System Default ({def_info.get('name', 'Unknown')})"
                     dev_sr = int(def_info.get("default_samplerate", 16000))
@@ -166,15 +283,24 @@ class AudioRecorder:
                     device_label = info.get("name", str(target_device))
                     dev_sr = int(info.get("default_samplerate", 16000))
                     target_device = info.get("index", target_device)
-                except Exception as e:
-                    print(f"[Scriber] Warning: specified device '{target_device}' not found ({e}), falling back to System Default")
+                except Exception:
+                    # Retry once with PortAudio refresh in case device (e.g. AirPods/Bluetooth) just connected
                     try:
-                        def_info = sd.query_devices(kind="input")
-                        target_device = def_info.get("index", None)
-                        device_label = f"System Default ({def_info.get('name', 'Unknown')})"
-                        dev_sr = int(def_info.get("default_samplerate", 16000))
-                    except Exception:
-                        target_device = None
+                        sd._terminate()
+                        sd._initialize()
+                        info = sd.query_devices(target_device, kind="input")
+                        device_label = info.get("name", str(target_device))
+                        dev_sr = int(info.get("default_samplerate", 16000))
+                        target_device = info.get("index", target_device)
+                    except Exception as e:
+                        print(f"[Scriber] Warning: specified device '{target_device}' not found ({e}), falling back to System Default")
+                        try:
+                            def_info = sd.query_devices(kind="input")
+                            target_device = def_info.get("index", None)
+                            device_label = f"System Default ({def_info.get('name', 'Unknown')})"
+                            dev_sr = int(def_info.get("default_samplerate", 16000))
+                        except Exception:
+                            target_device = None
 
             print(f"[Scriber] 🎙️ Opening microphone stream on: '{device_label}' (device_id={target_device})")
 

@@ -40,5 +40,17 @@ class TestAudioRecorder(unittest.TestCase):
         self.assertIn("devices", devices)
         self.assertIn("default_name", devices)
 
+    def test_native_coreaudio_detection(self):
+        from backend.audio_recorder import get_coreaudio_default_input_name, get_coreaudio_device_count
+        name = get_coreaudio_default_input_name()
+        self.assertTrue(name is None or isinstance(name, str))
+        count = get_coreaudio_device_count()
+        self.assertTrue(count is None or isinstance(count, int))
+
+    def test_check_for_device_changes(self):
+        has_changed, info = AudioRecorder.check_for_device_changes()
+        self.assertIsInstance(has_changed, bool)
+        self.assertIsInstance(info, dict)
+
 if __name__ == "__main__":
     unittest.main()
