@@ -12,4 +12,4 @@ Refer to [`AGENTS.md`](./AGENTS.md) for full architectural guidelines, navigatio
 7. **Targeted Scope Slicing**: Files > 150 lines MUST use `StartLine`/`EndLine` around target functions found in `REPO_MAP.md`. No blind full-file dumps.
 8. **Quiet Test Invariant**: Run tests in quiet mode (`-q`) targeting specific methods to prevent stdout context bloat.
 9. **Active Working Context Ledger**: Consult [`ACTIVE_CONTEXT.md`](./ACTIVE_CONTEXT.md) for active task state, invariants, and recent decisions instead of crawling past conversational transcripts. Keep it updated after every prompt for seamless agent handoffs.
-10. **Mandatory Superpower Skills**: For all investigations, bug fixes, architecture, and tests, always activate and adhere to the appropriate skills (`systematic-debugging`, `defense-in-depth`, `verification-before-completion`, `test-driven-development`).
+10. **Mandatory Superpower Skills**: Adhere to `using-skills` for every task: discover across the full 31-skill catalog in `~/.gemini/config/skills/`, read the complete `SKILL.md` before acting, announce usage, and strictly apply the discipline. Never restrict to an arbitrary subset or rely on memory.

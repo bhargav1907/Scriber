@@ -124,14 +124,51 @@ To eliminate conversational token bloat and enable seamless cross-session handof
 
 ## ⚡ 8. Mandatory Superpower Skills Protocol
 
-To ensure consistent high-rigor engineering and eliminate guesswork:
-1. **Always Select and Apply Appropriate Superpower Skills**:
-   - For every user request or coding action, consult available skills (`skills/` in global or workspace configs) and apply the appropriate discipline:
-     - **Bug investigation & diagnosing failures**: Apply `systematic-debugging` (never jump to solutions; trace root cause with call stack / sequence verification).
-     - **Architecture, robustness & security**: Apply `defense-in-depth` (validate at every layer data passes through to make bugs impossible).
-     - **Before declaring any task or fix complete**: Apply `verification-before-completion` (run test suite or verification commands and inspect actual outputs).
-     - **Writing new unit tests**: Apply `test-driven-development` and avoid `testing-anti-patterns`.
-     - **Designing new features or resolving ambiguity**: Apply `brainstorming` or `inversion-exercise`.
-2. **Explicit Grounding**:
-   - Agents must not rely on vague memory or unstructured heuristics; explicitly adhere to the protocols of the relevant skills throughout task execution.
+To ensure consistent high-rigor engineering and eliminate guesswork, agents must follow the **`using-skills`** core philosophy: **never restrict to an arbitrary subset of skills** and **never rely on vague memory**.
+
+### Core Execution Rules
+1. **Mandatory Pre-Task Discovery**: Before writing code, debugging, or planning, inspect the available skills registry in `~/.gemini/config/skills/` (31 total skills).
+2. **Read Full `SKILL.md` Before Announcing**: Use `view_file` to read the entire skill file before executing. Never assume memory or frontmatter summaries are sufficient.
+3. **Announce Skill Usage**: State explicitly: *"I've read the [Skill Name] skill and I'm using it to [specific objective]."*
+4. **Follow Rules Rigorously**: Many skills enforce strict invariants (e.g. Red-Green-Refactor, Investigate-Hypothesize-Experiment-Fix, condition-based polling instead of sleeps). Do not dilute the discipline.
+
+### Complete Superpowers Catalog by Operational Phase
+- **🐞 Investigation & Diagnostics**:
+  - `systematic-debugging`: Four-phase debugging framework (Investigate → Hypothesize → Experiment → Fix). Never jump to solutions.
+  - `root-cause-tracing`: Trace bugs backward through the call stack to the original trigger.
+  - `when-stuck`: Systematic triage and pivots when encountering dead ends or conflicting evidence.
+- **🛡️ Architecture, Hardening & Robustness**:
+  - `defense-in-depth`: Validate and guard at every layer data passes through (backend, IPC, frontend, OS tap) to make failures impossible.
+  - `simplification-cascades`: Identify the core insight that eliminates multiple components or complex state machines.
+  - `inversion-exercise`: Invert assumptions (*"what if the opposite were true?"*) to uncover hidden constraints.
+  - `collision-zone-thinking`: Force unrelated concepts together to discover emergent architectural properties.
+  - `scale-game`: Stress-test architectures at extremes (1000x load, instantaneous vs year-long durations).
+  - `meta-pattern-recognition`: Detect structural patterns spanning across 3+ distinct domains.
+  - `preserving-productive-tensions`: Retain competing valid approaches rather than forcing premature, sub-optimal compromises.
+  - `tracing-knowledge-lineages`: Trace historical evolution of design decisions to avoid repeating past architectural dead ends.
+- **🧪 Testing & Reliability**:
+  - `test-driven-development`: Write failing test first (RED), write minimal implementation (GREEN), clean up (REFACTOR).
+  - `testing-anti-patterns`: Never test mock behavior. Never add test-only methods to production classes. Understand dependencies before mocking.
+  - `condition-based-waiting`: Replace arbitrary timeouts and `sleep()` calls with condition polling for rock-solid async operations.
+  - `verification-before-completion`: Run test suites or live verification commands and inspect actual outputs before claiming completion.
+- **💡 Design, Ideation & Requirements**:
+  - `brainstorming`: Interactive Socratic design refinement to flesh out fully formed technical specs before writing code.
+  - `using-skills`: The foundational skill defining discovery, announcement, and mandatory execution rules.
+- **📋 Planning, Execution & Delegation**:
+  - `writing-plans`: Create deterministic implementation plans with bite-sized tasks for zero-context execution.
+  - `executing-plans`: Execute plans in structured batches with review checkpoints.
+  - `subagent-driven-development`: Dispatch fresh subagents for isolated tasks with code review in between.
+  - `dispatching-parallel-agents`: Investigate and resolve independent problems concurrently.
+- **🔍 Review, Git & Branch Management**:
+  - `requesting-code-review`: Dispatch code-reviewer subagent against plan requirements before proceeding.
+  - `receiving-code-review`: Process review feedback with technical rigor, not performative compliance or blind reverts.
+  - `using-git-worktrees`: Create isolated git worktrees with smart directory selection for safe parallel development.
+  - `finishing-a-development-branch`: Complete feature branches with structured merge, PR, or cleanup choices.
+- **📚 Meta, Memory & Evolution**:
+  - `remembering-conversations`: Search past conversations for decisions, context, and established patterns.
+  - `writing-skills`: Author new skills using subagent test-driven development.
+  - `testing-skills-with-subagents`: RED-GREEN-REFACTOR for documentation and process skills.
+  - `sharing-skills`: Contribute skills back upstream via branch and PR.
+  - `pulling-updates-from-skills-repository`: Sync local skills with upstream repository updates.
+  - `gardening-skills-wiki`: Maintain links, naming, cross-references, and coverage across the skill registry.
 

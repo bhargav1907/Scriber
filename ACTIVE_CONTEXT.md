@@ -50,6 +50,10 @@
    - Aligned initial WebSocket connect delay to 5 seconds to match Apple Silicon Metal GPU Whisper model pre-warming (~4-5s).
    - Silenced premature "WebSocket disconnected, retrying..." spam before first connection via `hasEverConnected` flag.
 
+9. **Full 31-Skill Superpower Protocol ([`AGENTS.md`](file:///Users/bhargavsinguluri/Documents/Scriber/AGENTS.md), [`GEMINI.md`](file:///Users/bhargavsinguluri/Documents/Scriber/GEMINI.md))**:
+   - Codified complete 31-skill catalog categorized across 7 lifecycle phases.
+   - Enforces `using-skills` workflow: pre-task discovery, full `SKILL.md` reading, announcement, and strict discipline adherence.
+
 ---
 
 ## 📋 Task Checklist
@@ -62,3 +66,4 @@
 - [x] Fix Whisper vocabulary attention loop & add n-gram repetition auto-recovery.
 - [x] Fix 3-4s initial audio drop & rapid Fn pill vanishing race conditions.
 - [x] Align startup WebSocket connection delay to MLX pre-warm and silence initial disconnect spam.
+- [x] Codify complete 31-skill Superpowers catalog and mandatory execution rules.
