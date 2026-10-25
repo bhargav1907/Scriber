@@ -164,19 +164,10 @@ function setState(state, extra = {}) {
       if (extra.metrics) {
         const m = extra.metrics;
         const totalStr = m.total_ms < 1000 ? `${m.total_ms}ms` : `${(m.total_ms / 1000).toFixed(1)}s`;
-        let breakdown = '';
-        if (m.llm_enabled && m.llm_ms > 0) {
-          const wStr = m.whisper_ms < 1000 ? `${m.whisper_ms}ms` : `${(m.whisper_ms / 1000).toFixed(1)}s`;
-          const lStr = m.llm_ms < 1000 ? `${m.llm_ms}ms` : `${(m.llm_ms / 1000).toFixed(1)}s`;
-          breakdown = ` · ${wStr}+${lStr}`;
-        }
-        speedText.textContent = `⚡ ${totalStr}${breakdown}`;
-        speedBadge.title = `Total: ${m.total_ms}ms (Whisper: ${m.whisper_ms}ms, LLM: ${m.llm_ms}ms)`;
+        speedText.textContent = `⚡ ${totalStr}`;
       } else {
         const timeSec = extra.pipeline_time ? `${extra.pipeline_time}s` : '0.6s';
-        const words = extra.word_count ? ` · ${extra.word_count}w` : '';
-        speedText.textContent = `⚡ ${timeSec}${words}`;
-        speedBadge.title = '';
+        speedText.textContent = `⚡ ${timeSec}`;
       }
 
       playDoneSound();

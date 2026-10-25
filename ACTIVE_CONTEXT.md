@@ -73,8 +73,7 @@
     - Built into both `normalize_text` (running unconditionally across instant/raw/fallback modes) and `cleanup` (pre- and post-LLM), guaranteeing zero filler leakage even when LLM cleanup is turned off or times out.
 13. **Floating HUD Pill Geometry & Dynamic Sizing ([`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js), [`src/widget.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.css), [`src/widget.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.js))**:
     - Expanded Electron `widgetWindow` width from `380px` to `500px` (`WIDGET_WIDTH = 500`), providing ample transparent headroom on both sides and preventing WindowServer from clipping the glassmorphism pill.
-    - Added `max-width: 480px` guard to `.widget` capsule to guarantee full visibility of rounded end-caps and state dots across all displays.
-    - Optimized latency breakdown typography from verbose `(W: 650ms · L: 1200ms)` to concise Apple HIG style `⚡ 1.8s · 650ms+1.2s` with full details preserved in hover tooltips.
+    - Simplified latency indicator to a clean, glanceable single total number (e.g. `⚡ 1.6s` or `⚡ 450ms`), eliminating mathematical visual clutter in ephemeral 1-second notifications.
 
 ---
 
