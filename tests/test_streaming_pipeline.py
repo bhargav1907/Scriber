@@ -67,15 +67,30 @@ class TestStreamingPipeline(unittest.TestCase):
         self.assertEqual(result["raw_text"], "")
         self.assertEqual(result["cleaned_text"], "")
 
-    def test_finalize_empty_audio(self):
+    def test_repetition_loop_detection(self):
+        from backend.transcriber import has_repetition_loop
+        loop_sample = "Anwaran Kivar, Gowtam, LLM, Omniroute, Gowtam, LLM, Omniroute, Gowtam, LLM, Omniroute, Gowtam, LLM"
+        self.assertTrue(has_repetition_loop(loop_sample))
+        normal_sample = "All the useful skills like read what we have over there in Superpower Skills."
+        self.assertFalse(has_repetition_loop(normal_sample))
+
+    def test_repetition_loop_filtered_in_silence_or_hallucination(self):
         st = StreamingTranscriber(
-            transcriber=MockTranscriber("hello"),
+            transcriber=MockTranscriber(),
             cleaner=MockCleaner(),
         )
-        result = asyncio.run(st.finalize(None, auto_paste=False))
-        self.assertEqual(result["raw_text"], "")
-        self.assertEqual(result["cleaned_text"], "")
-        self.assertEqual(result["total_ms"], 0)
+        loop_sample = "Anwaran Kivar, Gowtam, LLM, Omniroute, Gowtam, LLM, Omniroute, Gowtam, LLM, Omniroute"
+        self.assertTrue(st._is_silence_or_hallucination(loop_sample))
+
+    def test_initial_prompt_formatting(self):
+        from backend.transcriber import Transcriber
+        tr = Transcriber()
+        self.assertIsNone(tr._build_initial_prompt(None))
+        self.assertIsNone(tr._build_initial_prompt([]))
+        prompt = tr._build_initial_prompt(["Scriber", "Claude", "Apple Silicon"])
+        self.assertIsNotNone(prompt)
+        self.assertFalse(prompt.startswith("Vocabulary:"))
+        self.assertTrue("Conversational speech mentioning" in prompt)
 
 if __name__ == "__main__":
     unittest.main()

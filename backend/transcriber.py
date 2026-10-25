@@ -60,17 +60,46 @@ HALLUCINATION_PATTERNS = [
 ]
 
 
+def has_repetition_loop(text: str, min_repeats: int = 3) -> bool:
+    """
+    Robust token-based n-gram repetition detector:
+    Detects if any phrase of 1 to 7 words repeats 3 or more times consecutively,
+    regardless of punctuation or whitespace variations.
+    """
+    if not text or not text.strip():
+        return False
+    tokens = [w.lower().strip() for w in re.split(r'[^\w]+', text) if w.strip()]
+    n = len(tokens)
+    if n < min_repeats:
+        return False
+    for k in range(1, 8):  # phrase lengths 1 through 7 words
+        for i in range(n - k * min_repeats + 1):
+            target = tokens[i:i+k]
+            repeats = 1
+            idx = i + k
+            while idx + k <= n and tokens[idx:idx+k] == target:
+                repeats += 1
+                idx += k
+                if repeats >= min_repeats:
+                    return True
+    return False
+
+
 def is_hallucination(text: str, custom_vocabulary: list[str] | None = None) -> bool:
     """
     Multi-layer defense against Whisper hallucinations during silence, noise, or pauses:
     1. Rejects empty or purely non-alphanumeric punctuation output.
     2. Matches closed-caption credits, URLs, YouTube outros, and sound effect artifacts via regex.
-    3. Detects prompt prefix echoes.
+    3. Detects prompt prefix echoes and n-gram repetition loops.
     """
     if not text or not text.strip():
         return True
 
     stripped = text.strip()
+
+    # Reject autoregressive repetition loops
+    if has_repetition_loop(stripped):
+        return True
 
     # Reject non-alphanumeric punctuation (e.g. "!", "...", ".", "?", etc.)
     if not re.search(r"[a-zA-Z0-9]", stripped):
@@ -177,18 +206,18 @@ class Transcriber:
 
     def _build_initial_prompt(self, custom_vocabulary: list[str] | None = None) -> str | None:
         """
-        Build an acoustic decoder conditioning prompt for Whisper.
-        Biases Whisper's token priors towards domain terms and proper nouns
-        (e.g., 'Claude', 'Anthropic', 'ChatGPT', 'Ollama', 'Whisper') without hallucinating.
+        Build a natural conversational conditioning prompt for Whisper.
+        Avoids comma-separated vocabulary list dumps ('Vocabulary: A, B, C...')
+        which hijack Whisper's attention and trigger infinite repetition loops.
         """
-        base_terms = ["Claude", "Anthropic", "ChatGPT", "Ollama", "Whisper", "Apple Silicon", "MLX", "GitHub"]
-        terms = list(base_terms)
-        if custom_vocabulary:
-            for v in custom_vocabulary:
-                if isinstance(v, str) and v.strip() and v.strip() not in terms:
-                    terms.append(v.strip())
-        prompt_str = ", ".join(terms[:25])
-        return f"Vocabulary: {prompt_str}."
+        if not custom_vocabulary:
+            return None
+        valid_terms = [v.strip() for v in custom_vocabulary if isinstance(v, str) and v.strip()]
+        if not valid_terms:
+            return None
+        # Format as a natural sentence with at most 6 key terms to avoid attention saturation
+        terms_slice = valid_terms[:6]
+        return f"Conversational speech mentioning {', '.join(terms_slice)}."
 
     def transcribe(self, audio_source: str | np.ndarray, custom_vocabulary: list[str] | None = None) -> str:
         """
@@ -263,13 +292,34 @@ class Transcriber:
                     elif raw.lower().startswith("vocabulary,"):
                         raw = raw[11:].strip()
 
+                    # Defense-in-depth: if prompt triggered an autoregressive repetition loop,
+                    # re-decode immediately with initial_prompt=None to recover authentic speech
+                    if has_repetition_loop(raw) and initial_prompt is not None:
+                        print("[Scriber] ⚠️ Detected Whisper repetition loop. Re-decoding without prompt...")
+                        try:
+                            res_retry = mlx_whisper.transcribe(
+                                audio_np,
+                                path_or_hf_repo=repo,
+                                language="en",
+                                temperature=0.0,
+                                condition_on_previous_text=False,
+                                initial_prompt=None,
+                                word_timestamps=False,
+                                no_speech_threshold=0.45,
+                                compression_ratio_threshold=2.2,
+                                fp16=True,
+                            )
+                            raw = res_retry.get("text", "").strip()
+                        except Exception as e_retry:
+                            print(f"[Scriber] Recovery re-decode warning: {e_retry}")
+
                     # Comprehensive anti-hallucination check
                     if is_hallucination(raw, custom_vocabulary):
                         if raw:
                             print(f"[Scriber] ⚠️ Discarded silence/noise hallucination: '{raw}'")
                         return ""
 
-                    # Strip any repetitive hallucination loops (e.g. "word, word, word...")
+                    # Strip any single-word repetitive hallucination loops (e.g. "word, word, word...")
                     cleaned = re.sub(r"(\b\w+\b)(?:[,\s]+\1\b){2,}", r"\1", raw, flags=re.IGNORECASE).strip()
                     if is_hallucination(cleaned, custom_vocabulary):
                         if cleaned:

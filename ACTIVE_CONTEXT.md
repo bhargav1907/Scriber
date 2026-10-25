@@ -32,6 +32,11 @@
    - Automatically synchronizes PortAudio with CoreAudio whenever Bluetooth headsets (AirPods) or external mics connect/disconnect.
    - Guarantees seamless switching between AirPods and built-in mic without restarting Scriber.
 
+6. **Acoustic Decoder Attention & Repetition Defense ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
+   - Eliminated comma-separated `Vocabulary: ...` prompt dumps which hijacked Whisper's attention and triggered autoregressive repetition loops on audio with leading pauses.
+   - Initial prompts use concise natural phrasing (`Conversational speech mentioning ...`) limited to at most 6 terms.
+   - Built a token-based n-gram repetition detector (`has_repetition_loop`) with automatic recovery that immediately re-decodes without prompt if a repetition loop occurs.
+
 ---
 
 ## 📋 Task Checklist
@@ -41,3 +46,4 @@
 - [x] Wire `ACTIVE_CONTEXT.md` into `AGENTS.md` and `GEMINI.md`.
 - [x] Dropped artificial/estimated token counter footer per user instruction.
 - [x] Real-time CoreAudio AirPods/Bluetooth default input auto-sync.
+- [x] Fix Whisper vocabulary attention loop & add n-gram repetition auto-recovery.

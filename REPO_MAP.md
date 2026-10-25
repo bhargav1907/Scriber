@@ -106,6 +106,7 @@
 
 ### `backend/transcriber.py`
   > Scriber — Whisper Transcription Engine
+  - `def has_repetition_loop(text, min_repeats)`
   - `def is_hallucination(text, custom_vocabulary)`
   - **class `Transcriber`**
     - `def __init__(self, model_size)`
