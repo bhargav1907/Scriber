@@ -315,14 +315,18 @@ function spawnPythonBackend() {
 
 // ─── WebSocket Connection ────────────────────────────────────────────
 
+let hasEverConnected = false;
+
 function connectWebSocket() {
   if (ws) {
     try { ws.close(); } catch {}
+    ws = null;
   }
 
   ws = new WebSocket(WS_URL);
 
   ws.on('open', () => {
+    hasEverConnected = true;
     console.log('[Scriber] WebSocket connected to backend');
     if (reconnectTimer) { clearInterval(reconnectTimer); reconnectTimer = null; }
   });
@@ -335,7 +339,9 @@ function connectWebSocket() {
   });
 
   ws.on('close', () => {
-    console.log('[Scriber] WebSocket disconnected, retrying in 2s…');
+    if (hasEverConnected) {
+      console.log('[Scriber] WebSocket disconnected, reconnecting in 2s…');
+    }
     scheduleReconnect();
   });
 
@@ -346,11 +352,12 @@ function connectWebSocket() {
 
 function scheduleReconnect() {
   if (reconnectTimer) return;
+  const interval = hasEverConnected ? 2000 : 2500;
   reconnectTimer = setInterval(() => {
     if (!ws || ws.readyState === WebSocket.CLOSED) {
       connectWebSocket();
     }
-  }, 2000);
+  }, interval);
 }
 
 function sendWS(data) {
@@ -557,10 +564,8 @@ app.whenReady().then(() => {
   // Spawn Python backend
   spawnPythonBackend();
 
-  // Connect to backend WebSocket after a short delay (let Python start)
-  setTimeout(connectWebSocket, 3000);
-  // Start polling for connection if first attempt fails
-  scheduleReconnect();
+  // Connect to backend WebSocket after giving Python & MLX GPU pre-warming ~5 seconds to initialize
+  setTimeout(connectWebSocket, 5000);
 });
 
 app.on('will-quit', () => {

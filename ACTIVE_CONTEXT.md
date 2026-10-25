@@ -43,6 +43,10 @@
    - Guarded `hideWidgetTimer` in `main.js` and `currentWidgetState` in `src/widget.js` prevent floating pill from vanishing on rapid Fn taps.
    - `AudioRecorder.start()` sets `self.recording = True` before PortAudio stream start, eliminating dropped initial audio chunks.
 
+8. **Startup Connection Synchronization ([`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js))**:
+   - Aligned initial WebSocket connect delay to 5 seconds to match Apple Silicon Metal GPU Whisper model pre-warming (~4-5s).
+   - Silenced premature "WebSocket disconnected, retrying..." spam before first connection via `hasEverConnected` flag.
+
 ---
 
 ## 📋 Task Checklist
@@ -54,3 +58,4 @@
 - [x] Real-time CoreAudio AirPods/Bluetooth default input auto-sync.
 - [x] Fix Whisper vocabulary attention loop & add n-gram repetition auto-recovery.
 - [x] Fix 3-4s initial audio drop & rapid Fn pill vanishing race conditions.
+- [x] Align startup WebSocket connection delay to MLX pre-warm and silence initial disconnect spam.
