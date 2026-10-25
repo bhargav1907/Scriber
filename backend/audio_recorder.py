@@ -268,8 +268,7 @@ class AudioRecorder:
                 try:
                     def_info = sd.query_devices(kind="input")
                     if ca_default and def_info.get("name") != ca_default:
-                        sd._terminate()
-                        sd._initialize()
+                        cls.refresh_devices()
                         def_info = sd.query_devices(kind="input")
                     target_device = def_info.get("index", None)
                     device_label = f"System Default ({def_info.get('name', 'Unknown')})"
@@ -286,8 +285,7 @@ class AudioRecorder:
                 except Exception:
                     # Retry once with PortAudio refresh in case device (e.g. AirPods/Bluetooth) just connected
                     try:
-                        sd._terminate()
-                        sd._initialize()
+                        cls.refresh_devices()
                         info = sd.query_devices(target_device, kind="input")
                         device_label = info.get("name", str(target_device))
                         dev_sr = int(info.get("default_samplerate", 16000))

@@ -42,7 +42,7 @@ async function playTone(freq, duration = 0.12, vol = 0.05) {
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
-    if (ctx.state === 'suspended') {
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
       await ctx.resume().catch(() => {});
     }
     if (ctx.state !== 'running') return;
@@ -57,7 +57,13 @@ async function playTone(freq, duration = 0.12, vol = 0.05) {
     gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
     osc.start(ctx.currentTime);
     osc.stop(ctx.currentTime + duration);
-  } catch {}
+  } catch {
+    // If output device sample rate changed (e.g. Bluetooth profile shift), reset context cleanly
+    if (audioCtx) {
+      try { audioCtx.close(); } catch {}
+      audioCtx = null;
+    }
+  }
 }
 
 function playStartSound() {

@@ -41,6 +41,7 @@ const WS_URL = `ws://127.0.0.1:${BACKEND_PORT}/ws`;
 
 // Ensure audio plays reliably in frameless background HUD windows without user gesture blocking
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+app.commandLine.appendSwitch('log-level', '3');
 
 // ─── Single Instance Guard ───────────────────────────────────────────
 const gotTheLock = app.requestSingleInstanceLock();
