@@ -31,6 +31,7 @@ body {
   gap: 10px;
   padding: 4px 14px;
   height: 38px;
+  max-width: 480px;
   background: rgba(22, 22, 26, 0.78);
   backdrop-filter: blur(40px) saturate(210%);
   -webkit-backdrop-filter: blur(40px) saturate(210%);

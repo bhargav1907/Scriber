@@ -167,14 +167,17 @@ function secureWebContents(win) {
   });
 }
 
+const WIDGET_WIDTH = 500;
+const WIDGET_HEIGHT = 56;
+
 function createWidgetWindow() {
   const display = screen.getPrimaryDisplay();
   const { width: screenW } = display.workAreaSize;
 
   widgetWindow = new BrowserWindow({
-    width: 380,
-    height: 56,
-    x: Math.round(screenW / 2 - 190),
+    width: WIDGET_WIDTH,
+    height: WIDGET_HEIGHT,
+    x: Math.round(screenW / 2 - WIDGET_WIDTH / 2),
     y: 16,
     frame: false,
     transparent: true,
@@ -204,8 +207,7 @@ function showWidget() {
     const cursor = screen.getCursorScreenPoint();
     const activeDisplay = screen.getDisplayNearestPoint(cursor);
     const { x: dispX, y: dispY, width: dispW } = activeDisplay.bounds;
-    const widgetW = 380;
-    const targetX = Math.round(dispX + (dispW - widgetW) / 2);
+    const targetX = Math.round(dispX + (dispW - WIDGET_WIDTH) / 2);
     const targetY = dispY + 16;
 
     widgetWindow.setPosition(targetX, targetY, false);

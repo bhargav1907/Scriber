@@ -71,7 +71,10 @@
     - High-speed regex filter (`remove_filler_words`, <0.05ms) systematically strips acoustic hesitation fillers (`uh`, `um`, `uhh`, `umm`, `er`, `err`).
     - Handles leading, embedded, and trailing fillers alongside attached commas, hyphens, and ellipses without altering legitimate words (summer, number, error, etc.).
     - Built into both `normalize_text` (running unconditionally across instant/raw/fallback modes) and `cleanup` (pre- and post-LLM), guaranteeing zero filler leakage even when LLM cleanup is turned off or times out.
-    - Isolated test suite execution from mutating production `~/.scriber/config.json`.
+13. **Floating HUD Pill Geometry & Dynamic Sizing ([`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js), [`src/widget.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.css), [`src/widget.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.js))**:
+    - Expanded Electron `widgetWindow` width from `380px` to `500px` (`WIDGET_WIDTH = 500`), providing ample transparent headroom on both sides and preventing WindowServer from clipping the glassmorphism pill.
+    - Added `max-width: 480px` guard to `.widget` capsule to guarantee full visibility of rounded end-caps and state dots across all displays.
+    - Optimized latency breakdown typography from verbose `(W: 650ms · L: 1200ms)` to concise Apple HIG style `⚡ 1.8s · 650ms+1.2s` with full details preserved in hover tooltips.
 
 ---
 
@@ -89,5 +92,7 @@
 - [x] Eliminate PortAudio/CoreAudio FinishStoppingStream deadlock via non-blocking stream teardown.
 - [x] Fix Chromium/Brave focus drift & synthetic paste delivery via target re-activation.
 - [x] Eliminate vocal hesitation filler words ("uh", "um") deterministically across all pipeline modes.
+- [x] Prevent floating pill clipping on both ends via 500px window geometry and compact metric typography.
+
 
 
