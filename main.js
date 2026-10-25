@@ -34,6 +34,7 @@ let pythonProcess = null;
 let ws = null;
 let currentState = 'idle';
 let reconnectTimer = null;
+let hideWidgetTimer = null;
 
 const BACKEND_PORT = 58932;
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
@@ -220,6 +221,8 @@ function showWidget() {
 
 function hideWidget() {
   if (!widgetWindow || widgetWindow.isDestroyed()) return;
+  // Defense-in-depth: Never hide widget if actively listening or processing
+  if (currentState === 'listening' || currentState === 'processing') return;
   try {
     widgetWindow.hide();
   } catch {}
@@ -371,12 +374,28 @@ function handleBackendMessage(msg) {
 
       // Show/hide widget
       if (msg.state === 'listening' || msg.state === 'processing' || msg.state === 'done') {
+        if (hideWidgetTimer) {
+          clearTimeout(hideWidgetTimer);
+          hideWidgetTimer = null;
+        }
         showWidget();
       } else if (msg.state === 'idle') {
-        setTimeout(() => hideWidget(), 400);
+        if (hideWidgetTimer) clearTimeout(hideWidgetTimer);
+        hideWidgetTimer = setTimeout(() => {
+          hideWidgetTimer = null;
+          if (currentState === 'idle') {
+            hideWidget();
+          }
+        }, 400);
       } else if (msg.state === 'error') {
+        if (hideWidgetTimer) clearTimeout(hideWidgetTimer);
         showWidget();
-        setTimeout(() => hideWidget(), 3000);
+        hideWidgetTimer = setTimeout(() => {
+          hideWidgetTimer = null;
+          if (currentState === 'error' || currentState === 'idle') {
+            hideWidget();
+          }
+        }, 3000);
       }
 
       // Relay to renderers

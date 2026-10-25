@@ -123,7 +123,15 @@ function updateAppBadge(appInfo, mode) {
 
 // ─── State Machine ────────────────────────────────────────────────
 
+let currentWidgetState = 'idle';
+
 function setState(state, extra = {}) {
+  // Defense-in-depth: Never let a stale 'idle' event hide an active listening/processing session
+  if (state === 'idle' && (currentWidgetState === 'listening' || currentWidgetState === 'processing')) {
+    return;
+  }
+  currentWidgetState = state;
+
   widget.classList.remove('state-listening', 'state-processing', 'state-done', 'state-error');
   dot.classList.remove('processing', 'done', 'error');
 

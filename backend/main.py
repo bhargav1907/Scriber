@@ -58,6 +58,7 @@ class AppState:
         self.current_mode = "general"
         self.is_recording = False
         self.is_processing = False
+        self.ui_sequence = 0
         self.websocket_clients: set[WebSocket] = set()
         self.main_loop: asyncio.AbstractEventLoop | None = None
 
@@ -87,6 +88,25 @@ def broadcast_from_thread(message: dict):
         asyncio.run_coroutine_threadsafe(broadcast(message), loop)
 
 
+def schedule_delayed_idle(delay: float = 2.0):
+    """Schedule a guarded transition to 'idle' after delay seconds.
+    Invalidated if another recording starts or processing begins."""
+    state.ui_sequence += 1
+    seq = state.ui_sequence
+
+    async def _worker():
+        await asyncio.sleep(delay)
+        if state.ui_sequence == seq and not state.is_recording and not state.is_processing:
+            await broadcast({"type": "state", "state": "idle"})
+
+    try:
+        loop = asyncio.get_running_loop()
+        loop.create_task(_worker())
+    except RuntimeError:
+        if state.main_loop and state.main_loop.is_running():
+            asyncio.run_coroutine_threadsafe(_worker(), state.main_loop)
+
+
 # ---------------------------------------------------------------------------
 # Recording Toggle & Processing Pipeline
 # ---------------------------------------------------------------------------
@@ -95,6 +115,9 @@ async def start_recording():
     """Start listening and recording audio from the microphone."""
     if state.is_processing or state.is_recording:
         return
+
+    # Invalidate any pending delayed idle transition from a previous session
+    state.ui_sequence += 1
 
     # Detect frontmost active application context
     app_info = get_frontmost_app()
@@ -127,8 +150,7 @@ async def start_recording():
             if state.config.get("audio_ducking", False):
                 state.audio_ducker.unduck()
             await broadcast({"type": "state", "state": "error", "message": "Mic stream failed"})
-            await asyncio.sleep(2.0)
-            await broadcast({"type": "state", "state": "idle"})
+            schedule_delayed_idle(2.0)
             return
     except Exception as e:
         state.is_recording = False
@@ -136,8 +158,7 @@ async def start_recording():
             state.audio_ducker.unduck()
         print(f"[Scriber] ❌ Failed to start recording: {e}")
         await broadcast({"type": "state", "state": "error", "message": str(e)})
-        await asyncio.sleep(2.0)
-        await broadcast({"type": "state", "state": "idle"})
+        schedule_delayed_idle(2.0)
         return
 
     # Initialize and start dictation pipeline orchestrator
@@ -215,9 +236,9 @@ async def _process_pipeline():
         audio_np, duration, audio_path = state.recorder.stop()
 
         if audio_np is None or audio_np.size == 0:
+            state.is_processing = False
             await broadcast({"type": "state", "state": "error", "message": "No audio captured"})
-            await asyncio.sleep(2.0)
-            await broadcast({"type": "state", "state": "idle"})
+            schedule_delayed_idle(2.0)
             return
 
         t_pipeline_start = time.time()
@@ -238,9 +259,9 @@ async def _process_pipeline():
             whisper_ms, llm_ms, total_ms = 0, 0, 0
 
         if not raw_text or not raw_text.strip():
+            state.is_processing = False
             await broadcast({"type": "state", "state": "error", "message": "No speech detected"})
-            await asyncio.sleep(2.0)
-            await broadcast({"type": "state", "state": "idle"})
+            schedule_delayed_idle(2.0)
             return
 
         # 3. Save to history
@@ -269,14 +290,15 @@ async def _process_pipeline():
         })
         print(f"[Scriber] ⚡ Completed in {total_ms}ms (Whisper: {whisper_ms}ms · LLM: {llm_ms}ms)")
 
-        await asyncio.sleep(2.0)
-        await broadcast({"type": "state", "state": "idle"})
+        # Mark processing complete immediately so user can record right away without delay
+        state.is_processing = False
+        schedule_delayed_idle(2.0)
 
     except Exception as e:
         print(f"[Scriber] ❌ Pipeline error: {e}")
+        state.is_processing = False
         await broadcast({"type": "state", "state": "error", "message": str(e)})
-        await asyncio.sleep(3.0)
-        await broadcast({"type": "state", "state": "idle"})
+        schedule_delayed_idle(3.0)
     finally:
         state.is_processing = False
         if state.config.get("audio_ducking", False):

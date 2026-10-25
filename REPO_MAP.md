@@ -81,6 +81,7 @@
     - `def __init__(self)`
   - `async def broadcast(message)`
   - `def broadcast_from_thread(message)`
+  - `def schedule_delayed_idle(delay)`
   - `async def start_recording()`
   - `async def stop_recording()`
   - `async def handle_toggle()`

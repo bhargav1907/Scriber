@@ -37,6 +37,12 @@
    - Initial prompts use concise natural phrasing (`Conversational speech mentioning ...`) limited to at most 6 terms.
    - Built a token-based n-gram repetition detector (`has_repetition_loop`) with automatic recovery that immediately re-decodes without prompt if a repetition loop occurs.
 
+7. **Immediate UI Re-Arm & Stale Idle Guard ([`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py), [`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js), [`src/widget.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.js))**:
+   - `state.is_processing` releases to `False` immediately upon paste completion, eliminating the 2-second block that dropped subsequent Fn toggles.
+   - Non-blocking `schedule_delayed_idle` with sequence token (`ui_sequence`) cancels lingering idle messages when a new recording starts.
+   - Guarded `hideWidgetTimer` in `main.js` and `currentWidgetState` in `src/widget.js` prevent floating pill from vanishing on rapid Fn taps.
+   - `AudioRecorder.start()` sets `self.recording = True` before PortAudio stream start, eliminating dropped initial audio chunks.
+
 ---
 
 ## 📋 Task Checklist
@@ -47,3 +53,4 @@
 - [x] Dropped artificial/estimated token counter footer per user instruction.
 - [x] Real-time CoreAudio AirPods/Bluetooth default input auto-sync.
 - [x] Fix Whisper vocabulary attention loop & add n-gram repetition auto-recovery.
+- [x] Fix 3-4s initial audio drop & rapid Fn pill vanishing race conditions.

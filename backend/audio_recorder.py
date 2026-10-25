@@ -319,11 +319,15 @@ class AudioRecorder:
                         callback=self._audio_callback,
                         blocksize=1024,
                     )
+                    self.recording = True
+                    AudioRecorder._is_any_recording = True
                     self.stream.start()
                     self.active_sample_rate = sr
                     opened = True
                     break
                 except Exception:
+                    self.recording = False
+                    AudioRecorder._is_any_recording = False
                     self.stream = None
                     continue
 
@@ -333,8 +337,6 @@ class AudioRecorder:
                 AudioRecorder._is_any_recording = False
                 return False
 
-            self.recording = True
-            AudioRecorder._is_any_recording = True
             return True
 
     def stop(self) -> tuple[np.ndarray | None, float, str | None]:

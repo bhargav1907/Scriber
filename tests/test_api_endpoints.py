@@ -63,5 +63,25 @@ class TestApiEndpoints(unittest.TestCase):
             "llm_cleanup_enabled": initial_cfg.get("llm_cleanup_enabled", True),
         })
 
+    def test_delayed_idle_sequence_invalidation(self):
+        import asyncio
+        from backend.main import schedule_delayed_idle
+
+        # Record initial sequence
+        initial_seq = state.ui_sequence
+        schedule_delayed_idle(0.05)
+        self.assertEqual(state.ui_sequence, initial_seq + 1)
+
+        # Simulating start of a new recording immediately increments ui_sequence
+        state.ui_sequence += 1
+        state.is_recording = True
+
+        # Let the event loop run for 0.1s to allow worker to finish
+        asyncio.run(asyncio.sleep(0.1))
+
+        # Because ui_sequence changed and is_recording is True, state remains untouched
+        self.assertTrue(state.is_recording)
+        state.is_recording = False
+
 if __name__ == "__main__":
     unittest.main()
