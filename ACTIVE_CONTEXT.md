@@ -72,4 +72,24 @@
 - [x] Fix 3-4s initial audio drop & rapid Fn pill vanishing race conditions.
 - [x] Align startup WebSocket connection delay to MLX pre-warm and silence initial disconnect spam.
 - [x] Codify complete 31-skill Superpowers catalog and mandatory execution rules.
+11. **Target App Focus & Chromium/Brave Paste Delivery ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py), [`backend/context_detector.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/context_detector.py))**:
+    - `context_detector.get_frontmost_app()` captures `bundle_id` and `pid` at the onset of dictation.
+    - If the target application lost focus while the user was speaking, `clipboard.paste_text()` re-activates it via `AppKit.NSApplicationActivateIgnoringOtherApps` with a 40ms settling buffer before posting `Cmd+V`.
+    - Creates synthetic keyboard events using `kCGEventSourceStateCombinedSessionState` and preserves `kCGEventFlagMaskCommand` on `event_up` so Chromium's `KeyboardEventManager` does not drop synthetic paste keystrokes.
+
+---
+
+## 📋 Task Checklist
+- [x] Eliminate clipboard restore race conditions & double-paste bug.
+- [x] Add automated unit tests for `backend/clipboard.py`.
+- [x] Design industry-standard bounded memory pattern (`ACTIVE_CONTEXT.md`).
+- [x] Wire `ACTIVE_CONTEXT.md` into `AGENTS.md` and `GEMINI.md`.
+- [x] Dropped artificial/estimated token counter footer per user instruction.
+- [x] Real-time CoreAudio AirPods/Bluetooth default input auto-sync.
+- [x] Fix Whisper vocabulary attention loop & add n-gram repetition auto-recovery.
+- [x] Fix 3-4s initial audio drop & rapid Fn pill vanishing race conditions.
+- [x] Align startup WebSocket connection delay to MLX pre-warm and silence initial disconnect spam.
+- [x] Codify complete 31-skill Superpowers catalog and mandatory execution rules.
 - [x] Eliminate PortAudio/CoreAudio FinishStoppingStream deadlock via non-blocking stream teardown.
+- [x] Fix Chromium/Brave focus drift & synthetic paste delivery via target re-activation.
+

@@ -186,7 +186,13 @@ def get_frontmost_app() -> dict:
     # Direct match via Bundle Identifier
     if bid and bid in BUNDLE_ID_MAP:
         name, cat, icon = BUNDLE_ID_MAP[bid]
-        return {"name": name, "category": cat, "icon": icon}
+        return {
+            "name": name,
+            "category": cat,
+            "icon": icon,
+            "bundle_id": bid,
+            "pid": pid,
+        }
 
     # Fallback: Keyword matching on name or bundle ID
     combined = f"{raw_name} {bid}".lower()
@@ -202,4 +208,6 @@ def get_frontmost_app() -> dict:
         "name": display_name,
         "category": category,
         "icon": APP_ICONS.get(category, "✨"),
+        "bundle_id": bid,
+        "pid": pid,
     }

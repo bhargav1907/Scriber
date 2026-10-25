@@ -35,7 +35,12 @@ def _restore_clipboard_string(prev_text: str):
         print(f"[Scriber] Could not restore clipboard: {e}")
 
 
-def paste_text(text: str, restore_previous: bool = False, restore_delay: float = 2.0) -> bool:
+def paste_text(
+    text: str,
+    restore_previous: bool = False,
+    restore_delay: float = 2.0,
+    target_app: dict | None = None,
+) -> bool:
     """
     Copy text to clipboard, then simulate Cmd+V in the frontmost application.
     By default, keeps transcribed text on clipboard so user never loses their dictated content
@@ -62,20 +67,39 @@ def paste_text(text: str, restore_previous: bool = False, restore_delay: float =
             pb.clearContents()
             pb.setString_forType_(text, AppKit.NSPasteboardTypeString)
 
+            # Ensure target application is active / frontmost before posting keystroke
+            if target_app:
+                try:
+                    pid = target_app.get("pid")
+                    bid = target_app.get("bundle_id")
+                    app_obj = None
+                    if pid:
+                        app_obj = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+                    elif bid:
+                        matched = AppKit.NSRunningApplication.runningApplicationsWithBundleIdentifier_(bid)
+                        if matched:
+                            app_obj = matched[0]
+                    if app_obj and not app_obj.isActive():
+                        app_obj.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
+                        time.sleep(0.04)
+                except Exception:
+                    pass
+
             # 50ms pause for macOS pasteboard change notification to propagate across processes
             time.sleep(0.05)
 
             # Post native Cmd+V keyboard events to the focused session event tap
-            # Virtual keycode 9 is 'v' on standard macOS keyboards
-            event_down = Quartz.CGEventCreateKeyboardEvent(None, 9, True)
+            # Use session event source to ensure Chromium / Brave event queues process the synthetic keystroke
+            src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateCombinedSessionState)
+            event_down = Quartz.CGEventCreateKeyboardEvent(src, 9, True)
             Quartz.CGEventSetFlags(event_down, Quartz.kCGEventFlagMaskCommand)
             Quartz.CGEventPost(Quartz.kCGAnnotatedSessionEventTap, event_down)
 
-            # 40ms hold time ensures target application event loops (Electron, Chrome, etc.) register the keypress
-            time.sleep(0.04)
+            # 45ms hold time ensures target application event loops (Chromium, Electron, etc.) register the keypress
+            time.sleep(0.045)
 
-            event_up = Quartz.CGEventCreateKeyboardEvent(None, 9, False)
-            Quartz.CGEventSetFlags(event_up, 0)
+            event_up = Quartz.CGEventCreateKeyboardEvent(src, 9, False)
+            Quartz.CGEventSetFlags(event_up, Quartz.kCGEventFlagMaskCommand)
             Quartz.CGEventPost(Quartz.kCGAnnotatedSessionEventTap, event_up)
 
             # Background thread restores previous clipboard only if requested

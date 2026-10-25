@@ -175,6 +175,7 @@ async def start_recording():
         app_name=app_name,
         mode=state.current_mode,
         llm_enabled=llm_enabled,
+        target_app=state.current_app,
     )
 
     await broadcast({
