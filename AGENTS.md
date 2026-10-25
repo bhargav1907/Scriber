@@ -109,11 +109,29 @@ To prevent context bloat, goal drift, and accidental multi-minute detours:
 
 ## 🧠 7. Active Working Context Protocol (`ACTIVE_CONTEXT.md`)
 
-To eliminate conversational token bloat and prevent lost nuance across long sessions:
+To eliminate conversational token bloat and enable seamless cross-session handoffs between different agents:
 1. **Single Source of Active State**:
-   - [`ACTIVE_CONTEXT.md`](file:///Users/bhargavsinguluri/Documents/Scriber/ACTIVE_CONTEXT.md) maintains the active goal, hardened technical invariants, and task checklists in ~400 tokens.
-   - When resuming or starting a task, consult `ACTIVE_CONTEXT.md` first rather than ingesting extensive past conversation logs or transcripts.
-2. **Maintenance Obligation**:
-   - Whenever an architectural decision is made, a bug root cause is fixed, or a task phase finishes, update `ACTIVE_CONTEXT.md` with a concise bullet point.
-   - Keep the file bounded (< 100 lines) by purging completed legacy tasks.
+   - [`ACTIVE_CONTEXT.md`](file:///Users/bhargavsinguluri/Documents/Scriber/ACTIVE_CONTEXT.md) maintains the current focus, active goal, hardened technical invariants, and task checklist in ~400 tokens.
+   - Any agent starting a new turn or picking up the session cold must read `ACTIVE_CONTEXT.md` first to instantly understand the system state without needing prior conversation transcripts.
+2. **Handoff & Maintenance Obligation**:
+   - After every completed prompt or task step, update `ACTIVE_CONTEXT.md`:
+     - Update **"Current Focus & Active Task"** with the exact current status and clear next step.
+     - Append any newly hardened technical invariant or architectural decision under **"Architecture Decisions & Recent Invariants"**.
+     - Check off completed items in **"Task Checklist"**.
+   - Keep the file bounded (< 100 lines) by archiving or pruning legacy items.
+
+---
+
+## ⚡ 8. Mandatory Superpower Skills Protocol
+
+To ensure consistent high-rigor engineering and eliminate guesswork:
+1. **Always Select and Apply Appropriate Superpower Skills**:
+   - For every user request or coding action, consult available skills (`skills/` in global or workspace configs) and apply the appropriate discipline:
+     - **Bug investigation & diagnosing failures**: Apply `systematic-debugging` (never jump to solutions; trace root cause with call stack / sequence verification).
+     - **Architecture, robustness & security**: Apply `defense-in-depth` (validate at every layer data passes through to make bugs impossible).
+     - **Before declaring any task or fix complete**: Apply `verification-before-completion` (run test suite or verification commands and inspect actual outputs).
+     - **Writing new unit tests**: Apply `test-driven-development` and avoid `testing-anti-patterns`.
+     - **Designing new features or resolving ambiguity**: Apply `brainstorming` or `inversion-exercise`.
+2. **Explicit Grounding**:
+   - Agents must not rely on vague memory or unstructured heuristics; explicitly adhere to the protocols of the relevant skills throughout task execution.
 

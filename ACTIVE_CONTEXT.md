@@ -6,9 +6,12 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Goal**: Implement and test the bounded active memory ledger pattern to eliminate conversation context bloat.
-- **Current Status**: Active memory ledger initialized and wired into `AGENTS.md` and `GEMINI.md`.
-- **Next Step**: Validate agent adherence across turns and measure prompt token savings.
+- **Current System Status**: Core Scriber pipeline (Whisper large-v3-turbo on Apple Silicon Metal GPU + Ollama LLM cleanup + AppKit instant paste) is fully operational.
+- **Recent Resolutions**:
+  - Rapid Fn toggle race condition and initial speech drop fixed via immediate `is_processing` reset and sequence-guarded idle transition.
+  - Startup WebSocket reconnect synchronized with MLX model pre-warming (~5s), eliminating initial disconnect log spam.
+  - Mandatory Superpower Skills Protocol and cross-session handoff rules codified in `AGENTS.md` and `GEMINI.md`.
+- **Next Step**: Awaiting next user feature request, refinement, or testing. All 40 unit tests passing.
 
 ---
 
