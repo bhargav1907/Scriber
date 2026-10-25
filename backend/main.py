@@ -245,10 +245,23 @@ async def _process_pipeline():
 
         # 2. Transcribe and deliver through pipeline orchestrator
         if state.streaming_transcriber:
-            result = await state.streaming_transcriber.finalize(
-                full_audio_np=audio_np,
-                auto_paste=state.config.get("auto_paste", True),
-            )
+            try:
+                result = await asyncio.wait_for(
+                    state.streaming_transcriber.finalize(
+                        full_audio_np=audio_np,
+                        auto_paste=state.config.get("auto_paste", True),
+                    ),
+                    timeout=25.0,
+                )
+            except asyncio.TimeoutError:
+                print("[Scriber] ⚠️ Pipeline timeout (25s exceeded)")
+                result = {
+                    "raw_text": "",
+                    "cleaned_text": "",
+                    "whisper_ms": 0,
+                    "llm_ms": 0,
+                    "total_ms": 0,
+                }
             raw_text = result["raw_text"]
             cleaned_text = result["cleaned_text"]
             whisper_ms = result["whisper_ms"]

@@ -246,12 +246,18 @@ class AudioRecorder:
 
         with self._sd_lock:
             if self.stream:
-                try:
-                    self.stream.stop()
-                    self.stream.close()
-                except Exception:
-                    pass
+                old_stream = self.stream
                 self.stream = None
+                def _close_old(s):
+                    try:
+                        s.abort()
+                    except Exception:
+                        pass
+                    try:
+                        s.close()
+                    except Exception:
+                        pass
+                threading.Thread(target=_close_old, args=(old_stream,), daemon=True).start()
 
             self.audio_chunks = []
             self.start_time = time.time()
@@ -348,13 +354,20 @@ class AudioRecorder:
         AudioRecorder._is_any_recording = False
         duration = time.time() - self.start_time if self.start_time else 0
 
-        if self.stream:
-            try:
-                self.stream.stop()
-                self.stream.close()
-            except Exception:
-                pass
-            self.stream = None
+        stream_to_close = self.stream
+        self.stream = None
+
+        if stream_to_close:
+            def _close_stream_async(s):
+                try:
+                    s.abort()
+                except Exception:
+                    pass
+                try:
+                    s.close()
+                except Exception:
+                    pass
+            threading.Thread(target=_close_stream_async, args=(stream_to_close,), daemon=True).start()
 
         audio_np, filepath = self._process_audio()
         return audio_np, duration, filepath

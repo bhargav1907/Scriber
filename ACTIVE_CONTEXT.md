@@ -54,6 +54,11 @@
    - Codified complete 31-skill catalog categorized across 7 lifecycle phases.
    - Enforces `using-skills` workflow: pre-task discovery, full `SKILL.md` reading, announcement, and strict discipline adherence.
 
+10. **Non-Blocking PortAudio Stream Teardown ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**:
+    - Replaced synchronous `stream.stop()` with background thread `stream.abort()` + `stream.close()`.
+    - Eliminates PortAudio `FinishStoppingStream` vs CoreAudio `com.apple.audio.IOThread.client` mutual mutex deadlock that froze the Python event loop.
+    - Added 25s timeout guard to pipeline orchestration to prevent any indefinite UI hang.
+
 ---
 
 ## 📋 Task Checklist
@@ -67,3 +72,4 @@
 - [x] Fix 3-4s initial audio drop & rapid Fn pill vanishing race conditions.
 - [x] Align startup WebSocket connection delay to MLX pre-warm and silence initial disconnect spam.
 - [x] Codify complete 31-skill Superpowers catalog and mandatory execution rules.
+- [x] Eliminate PortAudio/CoreAudio FinishStoppingStream deadlock via non-blocking stream teardown.
