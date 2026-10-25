@@ -67,6 +67,7 @@
     - `def __init__(self, model, host)`
     - `def _get_client(self)`
     - `async def aclose(self)`
+    - `def remove_filler_words(self, text)`
     - `def normalize_text(self, text, custom_vocabulary, word_replacements, app_name)`
     - `def _apply_phonetic_fixes(self, text, app_name)`
     - `def _apply_custom_vocab(self, text, custom_vocabulary)`

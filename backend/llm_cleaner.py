@@ -36,6 +36,45 @@ class LLMCleaner:
             await self._client.aclose()
             self._client = None
 
+    def remove_filler_words(self, text: str) -> str:
+        """
+        Fast deterministic acoustic filler removal (<0.05ms):
+        Strips hesitation sounds (uh, um, uhh, umm, er, err) and cleans up surrounding punctuation
+        without affecting real English words (summer, number, hammer, error, etc.).
+        """
+        if not text:
+            return ""
+
+        filler_words = r"(?:uh+|um+|umm+|uhh+|er+|err+)"
+
+        # 1. Fillers between commas: ", uh," -> ","
+        text = re.sub(rf",\s*\b{filler_words}\b\s*,", ",", text, flags=re.IGNORECASE)
+        # 2. Filler preceded by comma: ", uh" -> ""
+        text = re.sub(rf",\s*\b{filler_words}\b", "", text, flags=re.IGNORECASE)
+        # 3. Filler followed by comma: "uh, " -> " "
+        text = re.sub(rf"\b{filler_words}\b\s*,\s*", " ", text, flags=re.IGNORECASE)
+        # 4. Filler followed or preceded by dashes or ellipses: "uh... " -> " "
+        text = re.sub(rf"\b{filler_words}\b\s*[-–—]\s*", " ", text, flags=re.IGNORECASE)
+        text = re.sub(rf"\b{filler_words}\b\s*\.{{1,3}}\s*", " ", text, flags=re.IGNORECASE)
+        text = re.sub(rf"\.{{1,3}}\s*\b{filler_words}\b", " ", text, flags=re.IGNORECASE)
+        # 5. Standalone filler words
+        text = re.sub(rf"\b{filler_words}\b", "", text, flags=re.IGNORECASE)
+
+        # Clean whitespace and redundant punctuation
+        text = re.sub(r"[ \t]+", " ", text)
+        text = re.sub(r"\s+([,.:;?!])", r"\1", text)
+        text = re.sub(r",\s*,+", ",", text)
+        text = text.strip()
+
+        # Clean leading punctuation leftovers
+        text = re.sub(r"^[,;:.—–\s]+", "", text).strip()
+
+        # Preserve sentence capitalization if a leading filler word was stripped
+        if text and text[0].islower():
+            text = text[0].upper() + text[1:]
+
+        return text
+
     def normalize_text(
         self,
         text: str,
@@ -45,12 +84,14 @@ class LLMCleaner:
     ) -> str:
         """
         Fast deterministic acoustic normalization:
-        1. Contextual phonetic homophone fixes (e.g. 'cloud desktop app' -> 'Claude desktop app', 'get hub' -> 'GitHub')
-        2. Custom vocabulary exact capitalization
-        3. Word replacements
+        1. Vocal hesitation filler removal (uh, um, uhh, umm)
+        2. Contextual phonetic homophone fixes (e.g. 'cloud desktop app' -> 'Claude desktop app', 'get hub' -> 'GitHub')
+        3. Custom vocabulary exact capitalization
+        4. Word replacements
         """
         if not text:
             return ""
+        text = self.remove_filler_words(text)
         text = self._apply_phonetic_fixes(text, app_name=app_name)
         text = self._apply_custom_vocab(text, custom_vocabulary)
         text = self._apply_replacements(text, word_replacements)
@@ -122,8 +163,9 @@ class LLMCleaner:
         if mode == "raw":
             return self.normalize_text(raw_text.strip(), custom_vocabulary, word_replacements, app_name)
 
-        # Pre-apply phonetic fixes and word replacements so LLM works on correct terms
-        input_text = self._apply_phonetic_fixes(raw_text.strip(), app_name=app_name)
+        # Pre-apply deterministic acoustic filler removal, phonetic fixes, and word replacements
+        input_text = self.remove_filler_words(raw_text.strip())
+        input_text = self._apply_phonetic_fixes(input_text, app_name=app_name)
         input_text = self._apply_replacements(input_text, word_replacements)
 
         matching_vocab = []

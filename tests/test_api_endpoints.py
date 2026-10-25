@@ -39,6 +39,8 @@ class TestApiEndpoints(unittest.TestCase):
         self.assertIsInstance(data, list)
 
     def test_config_endpoints(self):
+        from unittest.mock import patch
+
         # 1. GET config
         get_res = self.client.get("/api/config")
         self.assertEqual(get_res.status_code, 200)
@@ -46,22 +48,24 @@ class TestApiEndpoints(unittest.TestCase):
         self.assertIn("whisper_model", initial_cfg)
         self.assertIn("llm_cleanup_enabled", initial_cfg)
 
-        # 2. POST update config
-        update_payload = {
-            "dictation_mode": "code",
-            "llm_cleanup_enabled": False,
-        }
-        post_res = self.client.post("/api/config", json=update_payload)
-        self.assertEqual(post_res.status_code, 200)
-        updated_cfg = post_res.json()
-        self.assertEqual(updated_cfg["dictation_mode"], "code")
-        self.assertEqual(updated_cfg["llm_cleanup_enabled"], False)
+        # 2. POST update config with mocked save_config so disk config is isolated
+        with patch("backend.main.save_config") as mock_save:
+            update_payload = {
+                "dictation_mode": "code",
+                "llm_cleanup_enabled": False,
+            }
+            post_res = self.client.post("/api/config", json=update_payload)
+            self.assertEqual(post_res.status_code, 200)
+            updated_cfg = post_res.json()
+            self.assertEqual(updated_cfg["dictation_mode"], "code")
+            self.assertEqual(updated_cfg["llm_cleanup_enabled"], False)
+            mock_save.assert_called()
 
-        # Revert back to original
-        self.client.post("/api/config", json={
-            "dictation_mode": initial_cfg.get("dictation_mode", "auto"),
-            "llm_cleanup_enabled": initial_cfg.get("llm_cleanup_enabled", True),
-        })
+            # Revert back to original in memory
+            self.client.post("/api/config", json={
+                "dictation_mode": initial_cfg.get("dictation_mode", "auto"),
+                "llm_cleanup_enabled": initial_cfg.get("llm_cleanup_enabled", True),
+            })
 
     def test_delayed_idle_sequence_invalidation(self):
         import asyncio
