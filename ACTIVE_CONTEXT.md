@@ -8,6 +8,7 @@
 ## 📌 Current Focus & Active Task
 - **Current System Status**: Scriber UI & HUD overhaul completed. Native Apple macOS Sequoia/Sonoma liquid glass aesthetics, Siri-grade luminous waveform bars, Apple Intelligence ambient aura, and SF Pro design tokens fully integrated and verified via Chrome screenshot renders.
 - **Recent Resolutions**:
+  - Replaced generic mic icon beside Scriber app title in the main dashboard with an Apple-style 5-bar dynamic audio waveform symbol, matching the macOS menu bar identity.
   - `find-skills` mandatory rule codified in `AGENTS.md` and `GEMINI.md` for discovery on complex tasks.
   - Floating HUD pill upgraded with 42px height, specular rim lighting, breathing recording orb, Apple-grade gradient spinner, and Siri multi-color waveform bars.
   - Main window redesigned with true macOS vibrancy, grouped inset tables, glowing stat icon tiles, and view-scoped metrics.
