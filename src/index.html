@@ -5,33 +5,34 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; connect-src 'self' http://127.0.0.1:58932 ws://127.0.0.1:58932;">
   <title>Scriber</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="index.css">
 </head>
 <body>
-  <!-- ── App Container ────────────────────────────────────────────── -->
+  <!-- ── App Window ──────────────────────────────────────────────── -->
   <div class="app">
 
-    <!-- ── Header ───────────────────────────────────────────────── -->
+    <!-- ── Unified Apple Toolbar / Header ────────────────────────── -->
     <header class="header">
       <div class="header-left">
         <div class="logo">
           <div class="logo-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
               <line x1="12" x2="12" y1="19" y2="22"/>
             </svg>
           </div>
-          <h1>Scriber</h1>
-          <span class="engine-badge">⚡ Metal GPU</span>
+          <div class="logo-text-group">
+            <h1>Scriber</h1>
+            <span class="engine-badge">
+              <span class="engine-badge-dot"></span>
+              Metal GPU
+            </span>
+          </div>
         </div>
-        <p class="subtitle">Apple Silicon native voice dictation</p>
       </div>
 
-      <!-- Native Segmented Tab Switcher (macOS HIG) -->
+      <!-- Native Segmented Tab Switcher (macOS Sequoia HIG) -->
       <div class="nav-segment" role="tablist">
         <button class="nav-segment-btn active" id="tabHistory" role="tab" aria-selected="true" title="View Dictation History (⌘1)">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
@@ -61,76 +62,80 @@
         </div>
 
         <button class="btn-icon" id="btnRefresh" title="Refresh history (⌘R)">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
         </button>
       </div>
     </header>
 
-    <!-- ── Live Stats Ribbon ─────────────────────────────────────── -->
-    <div class="stats-ribbon">
-      <div class="stat-card">
-        <div class="stat-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-            <line x1="12" x2="12" y1="19" y2="22"/>
-          </svg>
-        </div>
-        <div class="stat-info">
-          <span class="stat-value" id="statDictations">0</span>
-          <span class="stat-label">Dictations</span>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-            <polyline points="14 2 14 8 20 8"/>
-            <line x1="16" y1="13" x2="8" y2="13"/>
-            <line x1="16" y1="17" x2="8" y2="17"/>
-            <polyline points="10 9 9 9 8 9"/>
-          </svg>
-        </div>
-        <div class="stat-info">
-          <span class="stat-value" id="statWords">0</span>
-          <span class="stat-label">Words Dictated</span>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
-          </svg>
-        </div>
-        <div class="stat-info">
-          <span class="stat-value" id="statSaved">0m</span>
-          <span class="stat-label">Time Saved</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── Status Bar ───────────────────────────────────────────── -->
-    <div class="status-bar" id="statusBar">
-      <div class="status-bar-left">
-        <span class="status-badge idle" id="statusBadge">
-          <span class="status-badge-dot"></span>
-          Ready
-        </span>
-        <span class="status-info" id="statusInfo">Press <kbd>Fn</kbd> or <kbd>⌥</kbd> <kbd>Space</kbd> to dictate</span>
-      </div>
-      <div class="status-bar-right">
-        <span class="health-dot" id="healthWhisper" title="Whisper Metal GPU"></span>
-        <span class="health-label">Metal GPU</span>
-        <span class="health-dot" id="healthOllama" title="Ollama Text Polishing"></span>
-        <span class="health-label">Ollama</span>
-      </div>
-    </div>
-
     <!-- ── Main Content: History View ───────────────────────────── -->
     <main class="content" id="viewHistory">
+      <!-- Live Stats Ribbon -->
+      <div class="stats-ribbon">
+        <div class="stat-card">
+          <div class="stat-icon icon-blue">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" x2="12" y1="19" y2="22"/>
+            </svg>
+          </div>
+          <div class="stat-info">
+            <span class="stat-value" id="statDictations">0</span>
+            <span class="stat-label">Total Dictations</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-purple">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+              <polyline points="10 9 9 9 8 9"/>
+            </svg>
+          </div>
+          <div class="stat-info">
+            <span class="stat-value" id="statWords">0</span>
+            <span class="stat-label">Words Dictated</span>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon icon-amber">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+            </svg>
+          </div>
+          <div class="stat-info">
+            <span class="stat-value" id="statSaved">0m</span>
+            <span class="stat-label">Time Saved</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Bar -->
+      <div class="status-bar" id="statusBar">
+        <div class="status-bar-left">
+          <span class="status-badge idle" id="statusBadge">
+            <span class="status-badge-dot"></span>
+            Ready
+          </span>
+          <span class="status-info" id="statusInfo">Press <kbd>Fn</kbd> or <kbd>⌥</kbd><kbd>Space</kbd> to dictate</span>
+        </div>
+        <div class="status-bar-right">
+          <span class="health-indicator">
+            <span class="health-dot" id="healthWhisper" title="Whisper Metal GPU"></span>
+            <span class="health-label">Metal GPU</span>
+          </span>
+          <span class="health-indicator">
+            <span class="health-dot" id="healthOllama" title="Ollama Text Polishing"></span>
+            <span class="health-label">Ollama</span>
+          </span>
+        </div>
+      </div>
+
       <!-- Search Filter Bar -->
       <div class="search-container">
-        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <input type="text" id="historySearch" class="search-input" placeholder="Search transcriptions…" autocomplete="off">
         <button class="search-clear" id="searchClear" style="display: none;">✕</button>
       </div>
@@ -139,14 +144,14 @@
         <!-- Entries injected by JS -->
         <div class="empty-state" id="emptyState">
           <div class="empty-icon">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
               <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
               <line x1="12" x2="12" y1="19" y2="22"/>
             </svg>
           </div>
           <h3>No transcriptions yet</h3>
-          <p>Press <kbd>Fn</kbd> or <kbd>⌥</kbd> <kbd>Space</kbd> to dictate anywhere</p>
+          <p>Press <kbd>Fn</kbd> or <kbd>⌥</kbd><kbd>Space</kbd> to dictate anywhere on your Mac</p>
         </div>
       </div>
     </main>
@@ -157,12 +162,12 @@
 
         <!-- Audio & Transcription -->
         <div class="settings-group">
-          <h3 class="settings-group-title">Audio & Transcription</h3>
+          <h3 class="settings-group-title">Audio & Engine</h3>
           <div class="settings-card">
             <div class="setting-row">
               <div class="setting-label">
-                <span>Microphone</span>
-                <span class="setting-desc">Auto-switches with system default (AirPods, internal mic, etc.)</span>
+                <span>Microphone Input</span>
+                <span class="setting-desc">Automatically switches to AirPods or system default when connected</span>
               </div>
               <select class="setting-select" id="settingInputDevice">
                 <option value="default">System Default</option>
@@ -170,8 +175,8 @@
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span>Whisper Engine Model</span>
-                <span class="setting-desc">Apple Silicon Metal GPU accelerated</span>
+                <span>Whisper Acoustic Engine</span>
+                <span class="setting-desc">Apple Silicon Metal GPU accelerated local transcription</span>
               </div>
               <select class="setting-select" id="settingWhisperModel">
                 <option value="large-v3-turbo">Large v3 Turbo (Metal GPU ~0.6s - Recommended)</option>
@@ -186,8 +191,8 @@
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span>Dictation Mode</span>
-                <span class="setting-desc">Smart context detection adjusts tone for the active app</span>
+                <span>Context Dictation Mode</span>
+                <span class="setting-desc">Smart application detection customizes punctuation, casing and tone</span>
               </div>
               <select class="setting-select" id="settingDictationMode">
                 <option value="auto">Auto (Detects Browsers, VS Code, Mail, Slack, Notes)</option>
@@ -203,7 +208,7 @@
             <div class="setting-row">
               <div class="setting-label">
                 <span>Audio Ducking</span>
-                <span class="setting-desc">Temporarily lowers system music/video volume while speaking</span>
+                <span class="setting-desc">Temporarily lowers system music and media volume while speaking</span>
               </div>
               <label class="toggle">
                 <input type="checkbox" id="settingAudioDucking">
@@ -212,8 +217,8 @@
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span>AI Text Cleanup (Ollama)</span>
-                <span class="setting-desc" id="settingLLMDesc">Format punctuation, remove fillers & code format (adds ~120ms latency)</span>
+                <span>AI Text Cleanup & Formatting</span>
+                <span class="setting-desc" id="settingLLMDesc">Strip vocal hesitation (uh, um), format punctuation & code (Ollama)</span>
               </div>
               <label class="toggle">
                 <input type="checkbox" id="settingLLMCleanup" checked>
@@ -222,8 +227,8 @@
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span>Auto Paste</span>
-                <span class="setting-desc">Instantly paste formatted text into the active app</span>
+                <span>Auto Paste into Frontmost App</span>
+                <span class="setting-desc">Instantly injects transcript into cursor position and restores clipboard</span>
               </div>
               <label class="toggle">
                 <input type="checkbox" id="settingAutoPaste" checked>
@@ -236,11 +241,11 @@
         <!-- Custom Vocabulary -->
         <div class="settings-group">
           <h3 class="settings-group-title">Custom Vocabulary</h3>
-          <p class="settings-group-subtitle">Teach Whisper proper nouns, names, and tools (e.g. Claude, PyTorch, Ollama) to prime acoustic recognition and eliminate phonetic mishearings.</p>
+          <p class="settings-group-subtitle">Teach Whisper technical terms, names, and tools to prime acoustic recognition and eliminate phonetic mishearings.</p>
           <div class="settings-card">
             <div class="vocab-input-row">
-              <input type="text" class="setting-input" id="inputNewVocab" placeholder="e.g. Claude, Anthropic, Bhargav, PyTorch">
-              <button class="btn-primary" id="btnAddVocab">Add</button>
+              <input type="text" class="setting-input" id="inputNewVocab" placeholder="e.g. Claude, Anthropic, Bhargav, PyTorch, FastHTML">
+              <button class="btn-primary" id="btnAddVocab">Add Term</button>
             </div>
             <div class="vocab-tags-container" id="vocabTagsContainer">
               <!-- Tags injected by JS -->
@@ -251,13 +256,13 @@
         <!-- Word Replacements -->
         <div class="settings-group">
           <h3 class="settings-group-title">Shorthand Replacements</h3>
-          <p class="settings-group-subtitle">Spoken acronyms or shortcuts will automatically expand into full phrases.</p>
+          <p class="settings-group-subtitle">Spoken abbreviations automatically expand into full phrases or code snippets.</p>
           <div class="settings-card">
             <div class="replacement-input-row">
-              <input type="text" class="setting-input" id="repTrigger" placeholder="When spoken: btw">
+              <input type="text" class="setting-input" id="repTrigger" placeholder="Spoken: btw">
               <span class="rep-arrow">→</span>
-              <input type="text" class="setting-input" id="repExpansion" placeholder="Replace with: by the way">
-              <button class="btn-primary" id="btnAddRep">Add</button>
+              <input type="text" class="setting-input" id="repExpansion" placeholder="Replaced with: by the way">
+              <button class="btn-primary" id="btnAddRep">Add Expansion</button>
             </div>
             <div class="replacements-list" id="replacementsList">
               <!-- Replacements injected by JS -->
@@ -265,21 +270,21 @@
           </div>
         </div>
 
-        <!-- AI Cleanup Model -->
+        <!-- Local AI Model -->
         <div class="settings-group">
-          <h3 class="settings-group-title">Local AI Polisher</h3>
+          <h3 class="settings-group-title">Local Ollama Configuration</h3>
           <div class="settings-card">
             <div class="setting-row">
               <div class="setting-label">
-                <span>LLM Model</span>
-                <span class="setting-desc">Ollama model for text formatting</span>
+                <span>Ollama Model</span>
+                <span class="setting-desc">Local neural network for contextual text cleanup</span>
               </div>
               <input type="text" class="setting-input" id="settingLLMModel" value="llama3.2:3b" placeholder="llama3.2:3b">
             </div>
             <div class="setting-row">
               <div class="setting-label">
-                <span>Ollama Host</span>
-                <span class="setting-desc">Local Ollama endpoint</span>
+                <span>Ollama Endpoint URL</span>
+                <span class="setting-desc">Local HTTP API address</span>
               </div>
               <input type="text" class="setting-input" id="settingOllamaHost" value="http://localhost:11434" placeholder="http://localhost:11434">
             </div>
@@ -288,14 +293,14 @@
 
         <!-- Data -->
         <div class="settings-group">
-          <h3 class="settings-group-title">History & Storage</h3>
+          <h3 class="settings-group-title">Data & Storage</h3>
           <div class="settings-card">
             <div class="setting-row">
               <div class="setting-label">
-                <span>Clear History</span>
-                <span class="setting-desc">Delete all stored transcriptions and reset stats</span>
+                <span>Clear Transcription History</span>
+                <span class="setting-desc">Permanently wipe local SQLite database and reset usage counters</span>
               </div>
-              <button class="btn-danger" id="btnClearHistory">Clear All</button>
+              <button class="btn-danger" id="btnClearHistory">Clear All History</button>
             </div>
           </div>
         </div>

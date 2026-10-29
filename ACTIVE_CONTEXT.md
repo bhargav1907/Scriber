@@ -6,12 +6,12 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline (Whisper large-v3-turbo on Apple Silicon Metal GPU + Ollama LLM cleanup + AppKit instant paste) is fully operational.
+- **Current System Status**: Scriber UI & HUD overhaul completed. Native Apple macOS Sequoia/Sonoma liquid glass aesthetics, Siri-grade luminous waveform bars, Apple Intelligence ambient aura, and SF Pro design tokens fully integrated and verified via Chrome screenshot renders.
 - **Recent Resolutions**:
-  - Rapid Fn toggle race condition and initial speech drop fixed via immediate `is_processing` reset and sequence-guarded idle transition.
-  - Startup WebSocket reconnect synchronized with MLX model pre-warming (~5s), eliminating initial disconnect log spam.
-  - Mandatory Superpower Skills Protocol and cross-session handoff rules codified in `AGENTS.md` and `GEMINI.md`.
-- **Next Step**: Awaiting next user feature request, refinement, or testing. All 40 unit tests passing.
+  - `find-skills` mandatory rule codified in `AGENTS.md` and `GEMINI.md` for discovery on complex tasks.
+  - Floating HUD pill upgraded with 42px height, specular rim lighting, breathing recording orb, Apple-grade gradient spinner, and Siri multi-color waveform bars.
+  - Main window redesigned with true macOS vibrancy, grouped inset tables, glowing stat icon tiles, and view-scoped metrics.
+- **Next Step**: Awaiting user feedback on the new Apple glass design. All 43 unit tests passing.
 
 ---
 
@@ -72,8 +72,11 @@
     - Handles leading, embedded, and trailing fillers alongside attached commas, hyphens, and ellipses without altering legitimate words (summer, number, error, etc.).
     - Built into both `normalize_text` (running unconditionally across instant/raw/fallback modes) and `cleanup` (pre- and post-LLM), guaranteeing zero filler leakage even when LLM cleanup is turned off or times out.
 13. **Floating HUD Pill Geometry & Dynamic Sizing ([`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js), [`src/widget.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.css), [`src/widget.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.js))**:
-    - Expanded Electron `widgetWindow` width from `380px` to `500px` (`WIDGET_WIDTH = 500`), providing ample transparent headroom on both sides and preventing WindowServer from clipping the glassmorphism pill.
-    - Simplified latency indicator to a clean, glanceable single total number (e.g. `⚡ 1.6s` or `⚡ 450ms`), eliminating mathematical visual clutter in ephemeral 1-second notifications.
+    - Expanded Electron `widgetWindow` width from `380px` to `500px` (`WIDGET_WIDTH = 500`), providing ample transparent headroom on both sides.
+    - Simplified latency indicator to a clean, glanceable single total number (e.g. `⚡ 1.6s` or `⚡ 450ms`).
+14. **Apple macOS Sequoia HIG Liquid Glass UI ([`src/widget.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.css), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css), [`src/index.html`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.html))**:
+    - Floating pill upgraded with multi-tier specular reflection (`inset 0 1px 0.5px rgba(255,255,255,0.32)`), ambient state auras, radial gradient breathing dot, and luminous Siri-grade audio waveform bars.
+    - Main window refactored with macOS System Settings grouped inset cards, glowing gradient icon tiles, Spotlight-style inset search, and view-scoped overview metrics.
 
 ---
 
@@ -82,7 +85,6 @@
 - [x] Add automated unit tests for `backend/clipboard.py`.
 - [x] Design industry-standard bounded memory pattern (`ACTIVE_CONTEXT.md`).
 - [x] Wire `ACTIVE_CONTEXT.md` into `AGENTS.md` and `GEMINI.md`.
-- [x] Dropped artificial/estimated token counter footer per user instruction.
 - [x] Real-time CoreAudio AirPods/Bluetooth default input auto-sync.
 - [x] Fix Whisper vocabulary attention loop & add n-gram repetition auto-recovery.
 - [x] Fix 3-4s initial audio drop & rapid Fn pill vanishing race conditions.
@@ -92,6 +94,5 @@
 - [x] Fix Chromium/Brave focus drift & synthetic paste delivery via target re-activation.
 - [x] Eliminate vocal hesitation filler words ("uh", "um") deterministically across all pipeline modes.
 - [x] Prevent floating pill clipping on both ends via 500px window geometry and compact metric typography.
-
-
-
+- [x] Overhaul floating pill & dashboard UI to native Apple macOS Sequoia liquid glass HIG standards.
+- [x] Codify `find-skills` mandatory rule for complex task discovery in `AGENTS.md` and `GEMINI.md`.

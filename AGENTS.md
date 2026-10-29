@@ -127,7 +127,7 @@ To eliminate conversational token bloat and enable seamless cross-session handof
 To ensure consistent high-rigor engineering and eliminate guesswork, agents must follow the **`using-skills`** core philosophy: **never restrict to an arbitrary subset of skills** and **never rely on vague memory**.
 
 ### Core Execution Rules
-1. **Mandatory Pre-Task Discovery**: Before writing code, debugging, or planning, inspect the available skills registry in `~/.gemini/config/skills/` (31 total skills).
+1. **Mandatory Pre-Task Discovery & `find-skills`**: For any complex or specialized task, actively use the `find-skills` skill to discover and identify the apt, battle-tested skill across the agent ecosystem (`npx skills find` / leaderboard) in addition to inspecting the local skills catalog in `~/.gemini/config/skills/`.
 2. **Read Full `SKILL.md` Before Announcing**: Use `view_file` to read the entire skill file before executing. Never assume memory or frontmatter summaries are sufficient.
 3. **Announce Skill Usage**: State explicitly: *"I've read the [Skill Name] skill and I'm using it to [specific objective]."*
 4. **Follow Rules Rigorously**: Many skills enforce strict invariants (e.g. Red-Green-Refactor, Investigate-Hypothesize-Experiment-Fix, condition-based polling instead of sleeps). Do not dilute the discipline.
