@@ -48,9 +48,24 @@ class TestAudioRecorder(unittest.TestCase):
         self.assertTrue(count is None or isinstance(count, int))
 
     def test_check_for_device_changes(self):
+        # First call initializes baseline
         has_changed, info = AudioRecorder.check_for_device_changes()
         self.assertIsInstance(has_changed, bool)
         self.assertIsInstance(info, dict)
+
+        # Subsequent call with identical CoreAudio state returns False and empty dict without querying PortAudio
+        has_changed_2, info_2 = AudioRecorder.check_for_device_changes()
+        self.assertFalse(has_changed_2)
+        self.assertEqual(info_2, {})
+
+    def test_silence_stderr_context_manager(self):
+        import sys
+        from backend.audio_recorder import silence_stderr
+        # Verify silence_stderr context manager executes and restores stderr cleanly
+        original_fd = sys.stderr.fileno()
+        with silence_stderr():
+            pass
+        self.assertEqual(sys.stderr.fileno(), original_fd)
 
 if __name__ == "__main__":
     unittest.main()

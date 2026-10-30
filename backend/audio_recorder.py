@@ -19,6 +19,33 @@ import sys
 import threading
 import ctypes
 import ctypes.util
+from contextlib import contextmanager
+
+@contextmanager
+def silence_stderr():
+    """Temporarily redirect OS-level file descriptor 2 (stderr) to /dev/null.
+    Silences low-level C library output (such as PortAudio AUHAL property warnings)
+    from polluting the terminal or IDE stderr stream.
+    """
+    saved_stderr = None
+    try:
+        stderr_fd = sys.stderr.fileno()
+        saved_stderr = os.dup(stderr_fd)
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, stderr_fd)
+        os.close(devnull)
+    except Exception:
+        pass
+
+    try:
+        yield
+    finally:
+        if saved_stderr is not None:
+            try:
+                os.dup2(saved_stderr, sys.stderr.fileno())
+                os.close(saved_stderr)
+            except Exception:
+                pass
 
 _coreaudio = None
 try:
@@ -138,29 +165,12 @@ class AudioRecorder:
         if cls._is_any_recording:
             return
         with cls._sd_lock:
-            # Temporarily redirect OS-level file descriptor 2 (stderr) to /dev/null
-            saved_stderr = None
-            try:
-                stderr_fd = sys.stderr.fileno()
-                saved_stderr = os.dup(stderr_fd)
-                devnull = os.open(os.devnull, os.O_WRONLY)
-                os.dup2(devnull, stderr_fd)
-                os.close(devnull)
-            except Exception:
-                pass
-
-            try:
-                sd._terminate()
-                sd._initialize()
-            except Exception as e:
-                print(f"[Scriber] Could not refresh sounddevice: {e}")
-            finally:
-                if saved_stderr is not None:
-                    try:
-                        os.dup2(saved_stderr, sys.stderr.fileno())
-                        os.close(saved_stderr)
-                    except Exception:
-                        pass
+            with silence_stderr():
+                try:
+                    sd._terminate()
+                    sd._initialize()
+                except Exception as e:
+                    print(f"[Scriber] Could not refresh sounddevice: {e}")
 
     @classmethod
     def get_input_devices(cls, force_refresh: bool = False) -> dict:
@@ -172,26 +182,27 @@ class AudioRecorder:
             devices = []
             default_name = "Unknown"
             default_idx = None
-            try:
-                default_info = sd.query_devices(kind="input")
-                default_name = default_info.get("name", "Unknown")
-                default_idx = default_info.get("index", None)
-            except Exception as e:
-                print(f"[Scriber] Could not query default input device: {e}")
+            with silence_stderr():
+                try:
+                    default_info = sd.query_devices(kind="input")
+                    default_name = default_info.get("name", "Unknown")
+                    default_idx = default_info.get("index", None)
+                except Exception as e:
+                    print(f"[Scriber] Could not query default input device: {e}")
 
-            try:
-                raw_devices = sd.query_devices()
-                for idx, dev in enumerate(raw_devices):
-                    if dev.get("max_input_channels", 0) > 0:
-                        devices.append({
-                            "id": idx,
-                            "name": dev["name"],
-                            "channels": dev["max_input_channels"],
-                            "default_samplerate": int(dev.get("default_samplerate", 16000)),
-                            "is_default": (idx == default_idx),
-                        })
-            except Exception as e:
-                print(f"[Scriber] Error querying input devices: {e}")
+                try:
+                    raw_devices = sd.query_devices()
+                    for idx, dev in enumerate(raw_devices):
+                        if dev.get("max_input_channels", 0) > 0:
+                            devices.append({
+                                "id": idx,
+                                "name": dev["name"],
+                                "channels": dev["max_input_channels"],
+                                "default_samplerate": int(dev.get("default_samplerate", 16000)),
+                                "is_default": (idx == default_idx),
+                            })
+                except Exception as e:
+                    print(f"[Scriber] Error querying input devices: {e}")
 
             return {
                 "devices": devices,
@@ -211,6 +222,14 @@ class AudioRecorder:
         ca_default = get_coreaudio_default_input_name()
         ca_count = get_coreaudio_device_count()
 
+        # Initial baseline capture on first poll
+        if cls._last_ca_default is None and cls._last_ca_count is None:
+            cls._last_ca_default = ca_default
+            cls._last_ca_count = ca_count
+            info = cls.get_input_devices(force_refresh=False)
+            cls._last_devices_signature = (info.get("default_name"), tuple(d["name"] for d in info.get("devices", [])))
+            return False, info
+
         needs_refresh = False
         if ca_default is not None and ca_default != cls._last_ca_default:
             needs_refresh = True
@@ -224,20 +243,17 @@ class AudioRecorder:
             cls._last_devices_signature = (info.get("default_name"), tuple(d["name"] for d in info.get("devices", [])))
             return True, info
 
-        # Fallback check on existing signature without refresh
-        info = cls.get_input_devices(force_refresh=False)
-        sig = (info.get("default_name"), tuple(d["name"] for d in info.get("devices", [])))
-        if cls._last_devices_signature is None:
-            cls._last_devices_signature = sig
-            cls._last_ca_default = ca_default
-            cls._last_ca_count = ca_count
+        # If CoreAudio is unavailable (None), fallback to PortAudio signature comparison
+        if ca_default is None and ca_count is None:
+            info = cls.get_input_devices(force_refresh=False)
+            sig = (info.get("default_name"), tuple(d["name"] for d in info.get("devices", [])))
+            if sig != cls._last_devices_signature:
+                cls._last_devices_signature = sig
+                return True, info
             return False, info
 
-        if sig != cls._last_devices_signature:
-            cls._last_devices_signature = sig
-            return True, info
-
-        return False, info
+        # Devices and default input did not change: Zero PortAudio queries needed!
+        return False, {}
 
     def start(self) -> bool:
         """Start recording from the microphone. Returns True on success, False on failure."""
@@ -245,97 +261,98 @@ class AudioRecorder:
             return True
 
         with self._sd_lock:
-            if self.stream:
-                old_stream = self.stream
-                self.stream = None
-                def _close_old(s):
+            with silence_stderr():
+                if self.stream:
+                    old_stream = self.stream
+                    self.stream = None
+                    def _close_old(s):
+                        try:
+                            s.abort()
+                        except Exception:
+                            pass
+                        try:
+                            s.close()
+                        except Exception:
+                            pass
+                    threading.Thread(target=_close_old, args=(old_stream,), daemon=True).start()
+
+                self.audio_chunks = []
+                self.start_time = time.time()
+                self.active_sample_rate = self.sample_rate
+
+                # Dynamically resolve target device
+                target_device = self.device
+                device_label = "System Default"
+                dev_sr = None
+
+                if target_device is None or target_device == "default":
+                    # Ensure PortAudio matches CoreAudio's native real-time default input before opening stream
+                    ca_default = get_coreaudio_default_input_name()
                     try:
-                        s.abort()
-                    except Exception:
-                        pass
-                    try:
-                        s.close()
-                    except Exception:
-                        pass
-                threading.Thread(target=_close_old, args=(old_stream,), daemon=True).start()
-
-            self.audio_chunks = []
-            self.start_time = time.time()
-            self.active_sample_rate = self.sample_rate
-
-            # Dynamically resolve target device
-            target_device = self.device
-            device_label = "System Default"
-            dev_sr = None
-
-            if target_device is None or target_device == "default":
-                # Ensure PortAudio matches CoreAudio's native real-time default input before opening stream
-                ca_default = get_coreaudio_default_input_name()
-                try:
-                    def_info = sd.query_devices(kind="input")
-                    if ca_default and def_info.get("name") != ca_default:
-                        cls.refresh_devices()
                         def_info = sd.query_devices(kind="input")
-                    target_device = def_info.get("index", None)
-                    device_label = f"System Default ({def_info.get('name', 'Unknown')})"
-                    dev_sr = int(def_info.get("default_samplerate", 16000))
-                except Exception as e:
-                    print(f"[Scriber] Warning: could not query real-time default input: {e}")
-                    target_device = None
-            else:
-                try:
-                    info = sd.query_devices(target_device, kind="input")
-                    device_label = info.get("name", str(target_device))
-                    dev_sr = int(info.get("default_samplerate", 16000))
-                    target_device = info.get("index", target_device)
-                except Exception:
-                    # Retry once with PortAudio refresh in case device (e.g. AirPods/Bluetooth) just connected
+                        if ca_default and def_info.get("name") != ca_default:
+                            AudioRecorder.refresh_devices()
+                            def_info = sd.query_devices(kind="input")
+                        target_device = def_info.get("index", None)
+                        device_label = f"System Default ({def_info.get('name', 'Unknown')})"
+                        dev_sr = int(def_info.get("default_samplerate", 16000))
+                    except Exception as e:
+                        print(f"[Scriber] Warning: could not query real-time default input: {e}")
+                        target_device = None
+                else:
                     try:
-                        cls.refresh_devices()
                         info = sd.query_devices(target_device, kind="input")
                         device_label = info.get("name", str(target_device))
                         dev_sr = int(info.get("default_samplerate", 16000))
                         target_device = info.get("index", target_device)
-                    except Exception as e:
-                        print(f"[Scriber] Warning: specified device '{target_device}' not found ({e}), falling back to System Default")
+                    except Exception:
+                        # Retry once with PortAudio refresh in case device (e.g. AirPods/Bluetooth) just connected
                         try:
-                            def_info = sd.query_devices(kind="input")
-                            target_device = def_info.get("index", None)
-                            device_label = f"System Default ({def_info.get('name', 'Unknown')})"
-                            dev_sr = int(def_info.get("default_samplerate", 16000))
-                        except Exception:
-                            target_device = None
+                            AudioRecorder.refresh_devices()
+                            info = sd.query_devices(target_device, kind="input")
+                            device_label = info.get("name", str(target_device))
+                            dev_sr = int(info.get("default_samplerate", 16000))
+                            target_device = info.get("index", target_device)
+                        except Exception as e:
+                            print(f"[Scriber] Warning: specified device '{target_device}' not found ({e}), falling back to System Default")
+                            try:
+                                def_info = sd.query_devices(kind="input")
+                                target_device = def_info.get("index", None)
+                                device_label = f"System Default ({def_info.get('name', 'Unknown')})"
+                                dev_sr = int(def_info.get("default_samplerate", 16000))
+                            except Exception:
+                                target_device = None
 
-            print(f"[Scriber] 🎙️ Opening microphone stream on: '{device_label}' (device_id={target_device})")
+                print(f"[Scriber] 🎙️ Opening microphone stream on: '{device_label}' (device_id={target_device})")
 
-            # Attempt to open stream at 16000 Hz. If device rejects it, fallback to device default rate
-            opened = False
-            candidates = [self.sample_rate]
-            if dev_sr and dev_sr not in candidates:
-                candidates.append(dev_sr)
-            candidates.extend([48000, 44100])
+                # Attempt to open stream at 16000 Hz. If device rejects it, fallback to device default rate
+                opened = False
+                candidates = [self.sample_rate]
+                if dev_sr and dev_sr not in candidates:
+                    candidates.append(dev_sr)
+                candidates.extend([48000, 44100])
 
-            for sr in candidates:
-                try:
-                    self.stream = sd.InputStream(
-                        device=target_device,
-                        samplerate=sr,
-                        channels=self.channels,
-                        dtype="float32",
-                        callback=self._audio_callback,
-                        blocksize=1024,
-                    )
-                    self.recording = True
-                    AudioRecorder._is_any_recording = True
-                    self.stream.start()
-                    self.active_sample_rate = sr
-                    opened = True
-                    break
-                except Exception:
-                    self.recording = False
-                    AudioRecorder._is_any_recording = False
-                    self.stream = None
-                    continue
+                for sr in candidates:
+                    try:
+                        self.stream = sd.InputStream(
+                            device=target_device,
+                            samplerate=sr,
+                            channels=self.channels,
+                            dtype="float32",
+                            callback=self._audio_callback,
+                            blocksize=1024,
+                        )
+                        self.recording = True
+                        AudioRecorder._is_any_recording = True
+                        self.stream.start()
+                        self.active_sample_rate = sr
+                        opened = True
+                        break
+                    except Exception:
+                        self.recording = False
+                        AudioRecorder._is_any_recording = False
+                        self.stream = None
+                        continue
 
             if not opened:
                 print(f"[Scriber] ❌ Failed to open microphone stream on device '{device_label}'. Please verify microphone permissions in macOS System Settings → Privacy & Security → Microphone.")

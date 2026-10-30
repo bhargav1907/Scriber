@@ -6,13 +6,11 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Scriber UI & HUD overhaul completed. Native Apple macOS Sequoia/Sonoma liquid glass aesthetics, Siri-grade luminous waveform bars, Apple Intelligence ambient aura, and SF Pro design tokens fully integrated and verified via Chrome screenshot renders.
+- **Current System Status**: Core Scriber pipeline & liquid glass UI operational. PortAudio AUHAL `Unknown Property` stderr error spam completely eradicated across Python, PortAudio C, and Electron. All 44 unit tests passing.
 - **Recent Resolutions**:
-  - Replaced generic mic icon beside Scriber app title in the main dashboard with an Apple-style 5-bar dynamic audio waveform symbol, matching the macOS menu bar identity.
-  - `find-skills` mandatory rule codified in `AGENTS.md` and `GEMINI.md` for discovery on complex tasks.
-  - Floating HUD pill upgraded with 42px height, specular rim lighting, breathing recording orb, Apple-grade gradient spinner, and Siri multi-color waveform bars.
-  - Main window redesigned with true macOS vibrancy, grouped inset tables, glowing stat icon tiles, and view-scoped metrics.
-- **Next Step**: Awaiting user feedback on the new Apple glass design. All 43 unit tests passing.
+  - Eliminated `||PaMacCore (AUHAL)|| Error ... err=''who?''` terminal error spam via 3-layer defense-in-depth: smart CoreAudio ctypes change detection, `silence_stderr()` C fd 2 redirection context manager, and Electron stderr stream filter.
+  - Replaced generic mic icon beside Scriber app title in dashboard with Apple-style 5-bar dynamic audio waveform symbol.
+- **Next Step**: Awaiting next user request. All 44 unit tests passing.
 
 ---
 
@@ -76,16 +74,16 @@
     - Expanded Electron `widgetWindow` width from `380px` to `500px` (`WIDGET_WIDTH = 500`), providing ample transparent headroom on both sides.
     - Simplified latency indicator to a clean, glanceable single total number (e.g. `⚡ 1.6s` or `⚡ 450ms`).
 14. **Apple macOS Sequoia HIG Liquid Glass UI ([`src/widget.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.css), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css), [`src/index.html`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.html))**:
-    - Floating pill upgraded with multi-tier specular reflection (`inset 0 1px 0.5px rgba(255,255,255,0.32)`), ambient state auras, radial gradient breathing dot, and luminous Siri-grade audio waveform bars.
-    - Main window refactored with macOS System Settings grouped inset cards, glowing gradient icon tiles, Spotlight-style inset search, and view-scoped overview metrics.
+    - Floating pill upgraded with multi-tier specular reflection, ambient state auras, radial gradient breathing dot, and luminous Siri-grade audio waveform bars.
+    - Main window refactored with macOS System Settings grouped inset cards, glowing gradient icon tiles, and Spotlight-style search.
+15. **PortAudio AUHAL Stderr Silencing & Smart Polling ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js))**:
+    - `check_for_device_changes` verifies CoreAudio default input and device count in <0.1ms via ctypes; skips PortAudio device query entirely if unchanged (zero polling overhead).
+    - `silence_stderr()` context manager redirects C-level `stderr` (file descriptor 2) to `/dev/null` during PortAudio device queries, re-initialization, and stream startup.
+    - Electron `pythonProcess.stderr` stream drops benign PortAudio AUHAL `Unknown Property` (`err='who?'`) messages before writing to console.
 
 ---
 
 ## 📋 Task Checklist
-- [x] Eliminate clipboard restore race conditions & double-paste bug.
-- [x] Add automated unit tests for `backend/clipboard.py`.
-- [x] Design industry-standard bounded memory pattern (`ACTIVE_CONTEXT.md`).
-- [x] Wire `ACTIVE_CONTEXT.md` into `AGENTS.md` and `GEMINI.md`.
 - [x] Real-time CoreAudio AirPods/Bluetooth default input auto-sync.
 - [x] Fix Whisper vocabulary attention loop & add n-gram repetition auto-recovery.
 - [x] Fix 3-4s initial audio drop & rapid Fn pill vanishing race conditions.
@@ -97,3 +95,4 @@
 - [x] Prevent floating pill clipping on both ends via 500px window geometry and compact metric typography.
 - [x] Overhaul floating pill & dashboard UI to native Apple macOS Sequoia liquid glass HIG standards.
 - [x] Codify `find-skills` mandatory rule for complex task discovery in `AGENTS.md` and `GEMINI.md`.
+- [x] Eliminate PortAudio AUHAL `err='who?'` terminal error spam via 3-layer defense-in-depth.

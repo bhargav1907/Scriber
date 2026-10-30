@@ -305,7 +305,14 @@ function spawnPythonBackend() {
   });
 
   pythonProcess.stdout.on('data', (d) => process.stdout.write(`[py] ${d}`));
-  pythonProcess.stderr.on('data', (d) => process.stderr.write(`[py] ${d}`));
+  pythonProcess.stderr.on('data', (d) => {
+    const text = d.toString();
+    // Defense-in-depth: Filter out benign PortAudio AUHAL C-level property probe warnings
+    if (text.includes('PaMacCore (AUHAL)') || text.includes('Audio Hardware: Unknown Property')) {
+      return;
+    }
+    process.stderr.write(`[py] ${d}`);
+  });
   pythonProcess.on('exit', (code) => {
     console.log(`[Scriber] Python backend exited with code ${code}`);
     if (!app.isQuitting) {
