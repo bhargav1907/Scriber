@@ -146,16 +146,41 @@ class AudioRecorder:
         self.active_sample_rate = sample_rate
         self.channels = channels
         self.device = device
+        self.active_device_id = None
         self.recording = False
         self.audio_chunks: list[np.ndarray] = []
         self.stream: sd.InputStream | None = None
         self.start_time: float = 0
         self.level_callback = None  # Called with (float) audio level 0..1
+        self._first_audio_event = threading.Event()
+        self._idle_timer: threading.Timer | None = None
 
     def set_device(self, device: int | str | None) -> None:
         """Update selected input device."""
-        self.device = device
-        print(f"[Scriber] Audio input device set to: {device if device is not None else 'System Default'}")
+        if device != self.device:
+            self.close()
+            self.device = device
+            print(f"[Scriber] Audio input device set to: {device if device is not None else 'System Default'}")
+
+    def close(self) -> None:
+        """Cleanly close any active or warm standby stream (called on device switch or shutdown)."""
+        with self._sd_lock:
+            if self._idle_timer:
+                self._idle_timer.cancel()
+                self._idle_timer = None
+            if self.stream:
+                try:
+                    self.stream.abort()
+                except Exception:
+                    pass
+                try:
+                    self.stream.close()
+                except Exception:
+                    pass
+                self.stream = None
+            self.active_device_id = None
+            self.recording = False
+            AudioRecorder._is_any_recording = False
 
     @classmethod
     def refresh_devices(cls) -> None:
@@ -262,23 +287,10 @@ class AudioRecorder:
 
         with self._sd_lock:
             with silence_stderr():
-                if self.stream:
-                    old_stream = self.stream
-                    self.stream = None
-                    def _close_old(s):
-                        try:
-                            s.abort()
-                        except Exception:
-                            pass
-                        try:
-                            s.close()
-                        except Exception:
-                            pass
-                    threading.Thread(target=_close_old, args=(old_stream,), daemon=True).start()
-
-                self.audio_chunks = []
-                self.start_time = time.time()
-                self.active_sample_rate = self.sample_rate
+                # Cancel standby idle timer if running
+                if self._idle_timer:
+                    self._idle_timer.cancel()
+                    self._idle_timer = None
 
                 # Dynamically resolve target device
                 target_device = self.device
@@ -323,6 +335,36 @@ class AudioRecorder:
                             except Exception:
                                 target_device = None
 
+                # ⚡ 1. Check if an active warm standby stream already exists on this exact device
+                if self.stream is not None and self.stream.active and self.active_device_id == target_device:
+                    self.audio_chunks = []
+                    self.start_time = time.time()
+                    self.recording = True
+                    AudioRecorder._is_any_recording = True
+                    print(f"[Scriber] ⚡ Reusing warm audio stream on: '{device_label}' (0ms startup latency)")
+                    return True
+
+                # If an old stream is active on a different device or closed, close it asynchronously
+                if self.stream:
+                    old_stream = self.stream
+                    self.stream = None
+                    self.active_device_id = None
+                    def _close_old(s):
+                        try:
+                            s.abort()
+                        except Exception:
+                            pass
+                        try:
+                            s.close()
+                        except Exception:
+                            pass
+                    threading.Thread(target=_close_old, args=(old_stream,), daemon=True).start()
+
+                self.audio_chunks = []
+                self.start_time = time.time()
+                self.active_sample_rate = self.sample_rate
+                self._first_audio_event.clear()
+
                 print(f"[Scriber] 🎙️ Opening microphone stream on: '{device_label}' (device_id={target_device})")
 
                 # Attempt to open stream at 16000 Hz. If device rejects it, fallback to device default rate
@@ -342,16 +384,14 @@ class AudioRecorder:
                             callback=self._audio_callback,
                             blocksize=1024,
                         )
-                        self.recording = True
-                        AudioRecorder._is_any_recording = True
                         self.stream.start()
                         self.active_sample_rate = sr
+                        self.active_device_id = target_device
                         opened = True
                         break
                     except Exception:
-                        self.recording = False
-                        AudioRecorder._is_any_recording = False
                         self.stream = None
+                        self.active_device_id = None
                         continue
 
             if not opened:
@@ -360,6 +400,15 @@ class AudioRecorder:
                 AudioRecorder._is_any_recording = False
                 return False
 
+            # 🛡️ 2. Acoustic Hardware Synchronization:
+            # External Bluetooth devices (AirPods, Bose, etc.) negotiate SCO audio links over 500-900ms.
+            # Wait until CoreAudio delivers the first non-zero audio chunk before confirming start,
+            # ensuring UI state and start chime align with physical audio capture.
+            self._first_audio_event.wait(timeout=0.85)
+
+            self.start_time = time.time()
+            self.recording = True
+            AudioRecorder._is_any_recording = True
             return True
 
     def stop(self) -> tuple[np.ndarray | None, float, str | None]:
@@ -371,20 +420,33 @@ class AudioRecorder:
         AudioRecorder._is_any_recording = False
         duration = time.time() - self.start_time if self.start_time else 0
 
-        stream_to_close = self.stream
-        self.stream = None
+        # Keep stream in warm standby for 25 seconds of inactivity before closing.
+        # This allows rapid follow-up dictations with 0ms latency while allowing
+        # Bluetooth headphones to return to high-quality A2DP stereo playback afterwards.
+        with self._sd_lock:
+            if self._idle_timer:
+                self._idle_timer.cancel()
 
-        if stream_to_close:
-            def _close_stream_async(s):
-                try:
-                    s.abort()
-                except Exception:
-                    pass
-                try:
-                    s.close()
-                except Exception:
-                    pass
-            threading.Thread(target=_close_stream_async, args=(stream_to_close,), daemon=True).start()
+            def _standby_timeout():
+                with self._sd_lock:
+                    if not self.recording and self.stream:
+                        s = self.stream
+                        self.stream = None
+                        self.active_device_id = None
+                        def _close_s(stream_obj):
+                            try:
+                                stream_obj.abort()
+                            except Exception:
+                                pass
+                            try:
+                                stream_obj.close()
+                            except Exception:
+                                pass
+                        threading.Thread(target=_close_s, args=(s,), daemon=True).start()
+
+            self._idle_timer = threading.Timer(25.0, _standby_timeout)
+            self._idle_timer.daemon = True
+            self._idle_timer.start()
 
         audio_np, filepath = self._process_audio()
         return audio_np, duration, filepath
@@ -397,11 +459,15 @@ class AudioRecorder:
 
     def _audio_callback(self, indata, frames, time_info, status):
         """Called by sounddevice for each audio block."""
+        # Detect active acoustic data from hardware to unblock cold-start synchronization
+        max_val = float(np.max(np.abs(indata)))
+        if max_val > 1e-5:
+            self._first_audio_event.set()
+
         if not self.recording:
             return
+
         self.audio_chunks.append(indata.copy())
-
-
 
         # Report audio level to the UI
         if self.level_callback:
@@ -426,6 +492,15 @@ class AudioRecorder:
                 np.arange(len(audio)),
                 audio,
             ).astype(np.float32)
+
+        # 2. Trim initial digital zero padding (from Bluetooth SCO link startup or pre-buffer)
+        # Retain a 50ms pre-roll before first acoustic onset so no initial consonant is clipped
+        nonzero_indices = np.where(np.abs(audio) > 1e-4)[0]
+        if len(nonzero_indices) > 0 and nonzero_indices[0] > 0:
+            pre_roll_samples = int(0.05 * self.sample_rate)  # 50ms pre-roll
+            trim_start = max(0, nonzero_indices[0] - pre_roll_samples)
+            if trim_start > 0:
+                audio = audio[trim_start:]
 
         # 2. DC Offset Removal (zero-center the waveform)
         audio = audio - np.mean(audio)

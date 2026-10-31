@@ -144,7 +144,7 @@ async def start_recording():
 
     state.recorder.level_callback = level_cb
     try:
-        ok = state.recorder.start()
+        ok = await asyncio.to_thread(state.recorder.start)
         if not ok:
             state.is_recording = False
             if state.config.get("audio_ducking", False):
@@ -374,6 +374,7 @@ async def lifespan(app: FastAPI):
     watcher_task.cancel()
     if fn_listener:
         fn_listener.stop()
+    state.recorder.close()
     await state.cleaner.aclose()
     print("[Scriber] Backend server shutting down")
 
