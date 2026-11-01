@@ -304,15 +304,22 @@ function spawnPythonBackend() {
     env: { ...process.env },
   });
 
-  pythonProcess.stdout.on('data', (d) => process.stdout.write(`[py] ${d}`));
-  pythonProcess.stderr.on('data', (d) => {
-    const text = d.toString();
-    // Defense-in-depth: Filter out benign PortAudio AUHAL C-level property probe warnings
-    if (text.includes('PaMacCore (AUHAL)') || text.includes('Audio Hardware: Unknown Property')) {
+  function handlePyStream(stream, data) {
+    const text = data.toString();
+    if (!text.includes('PaMacCore') && !text.includes('Audio Hardware: Unknown Property')) {
+      stream.write(`[py] ${text}`);
       return;
     }
-    process.stderr.write(`[py] ${d}`);
-  });
+    // Defense-in-depth: Filter out benign PortAudio AUHAL C-level property probe warnings
+    const lines = text.split(/\r?\n/);
+    const valid = lines.filter(l => l.trim().length > 0 && !l.includes('PaMacCore') && !l.includes('Audio Hardware: Unknown Property'));
+    if (valid.length > 0) {
+      stream.write(`[py] ${valid.join('\n')}\n`);
+    }
+  }
+
+  pythonProcess.stdout.on('data', (d) => handlePyStream(process.stdout, d));
+  pythonProcess.stderr.on('data', (d) => handlePyStream(process.stderr, d));
   pythonProcess.on('exit', (code) => {
     console.log(`[Scriber] Python backend exited with code ${code}`);
     if (!app.isQuitting) {

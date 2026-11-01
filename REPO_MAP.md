@@ -13,6 +13,7 @@
 
 ### `backend/audio_recorder.py`
   > Scriber — Microphone Audio Recorder
+  - `def silence_c_output(stdout, stderr)`
   - `def silence_stderr()`
   - **class `AudioObjectPropertyAddress`**
   - `def get_coreaudio_default_input_name()`
@@ -146,6 +147,7 @@
   - `function createMainWindow()`
   - `function createTray()`
   - `function spawnPythonBackend()`
+  - `function handlePyStream(stream, data)`
   - `function connectWebSocket()`
   - `function scheduleReconnect()`
   - `function sendWS(data)`

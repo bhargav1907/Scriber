@@ -6,12 +6,12 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI & warm-stream external microphone architecture operational. Zero dropped syllables on Bluetooth/AirPods. All 47 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI & warm-stream external microphone architecture operational. PortAudio AUHAL `Unknown Property` stdout/stderr error spam permanently eliminated across C and Node layers. All 48 unit tests passing.
 - **Recent Resolutions**:
-  - Eliminated external microphone startup latency via warm-stream standby reuse (0.0ms delay) and hardware acoustic packet synchronization.
-  - Added leading digital silence trimming with 50ms speech pre-roll.
-  - Eliminated PortAudio AUHAL `Unknown Property` error spam via 3-layer defense-in-depth.
-- **Next Step**: Awaiting next user request. All 47 unit tests passing.
+  - Traced `||PaMacCore (AUHAL)|| Error on line 668: err='who?'` root cause: PortAudio `DBUG` macro calls `printf(...)` directly to C **stdout** (file descriptor 1).
+  - Extended `silence_c_output()` in Python to redirect both fd 1 and fd 2 during PortAudio C library calls.
+  - Hardened Electron `handlePyStream` in `main.js` to filter `PaMacCore` warnings across both `stdout` and `stderr`.
+- **Next Step**: Awaiting next user request. All 48 unit tests passing.
 
 ---
 
@@ -31,8 +31,10 @@
    - High-speed regex filter (`remove_filler_words`, <0.05ms) systematically strips hesitation fillers (`uh`, `um`, `er`) across all modes.
 7. **Apple macOS HIG Liquid Glass UI ([`src/widget.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.css), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css))**:
    - Specular glass pill HUD (500px viewport) with Siri-grade waveforms and System Settings grouped inset cards.
-8. **PortAudio AUHAL Stderr Silencing ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js))**:
-   - 3-layer defense-in-depth: CoreAudio change detection, C-level `silence_stderr()` context manager, and Electron stderr filter.
+8. **PortAudio AUHAL Output Silencing ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js))**:
+   - PortAudio CoreAudio implementation (`pa_mac_core_utilities.h`) logs AUHAL property warnings via `DBUG` which executes `printf(...)` and `fflush(stdout)` directly to **stdout** (fd 1), not just stderr (fd 2).
+   - `silence_c_output(stdout=True, stderr=True)` redirects both fd 1 and fd 2 during C library PortAudio calls while keeping Python application logging in the clear.
+   - Electron's `handlePyStream` filters benign `PaMacCore` and `Audio Hardware: Unknown Property` warnings line-by-line across **both** `stdout` and `stderr` streams.
 9. **Warm-Stream Architecture & Acoustic Hardware Sync ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**:
    - Bluetooth SCO link negotiation takes 500-900ms yielding digital zeros.
    - `_first_audio_event.wait(timeout=0.85)` waits for real hardware acoustic frames before signaling `listening` and playing chime.
@@ -50,5 +52,5 @@
 - [x] Eliminate vocal hesitation filler words ("uh", "um") deterministically across all pipeline modes.
 - [x] Prevent floating pill clipping on both ends via 500px window geometry and compact metric typography.
 - [x] Overhaul floating pill & dashboard UI to native Apple macOS Sequoia liquid glass HIG standards.
-- [x] Eliminate PortAudio AUHAL `err='who?'` terminal error spam via 3-layer defense-in-depth.
+- [x] Eliminate PortAudio AUHAL `err='who?'` terminal error spam across both stdout & stderr.
 - [x] Eliminate external mic startup latency via warm stream standby and acoustic hardware synchronization.

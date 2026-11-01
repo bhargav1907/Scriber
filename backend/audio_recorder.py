@@ -22,30 +22,52 @@ import ctypes.util
 from contextlib import contextmanager
 
 @contextmanager
-def silence_stderr():
-    """Temporarily redirect OS-level file descriptor 2 (stderr) to /dev/null.
-    Silences low-level C library output (such as PortAudio AUHAL property warnings)
-    from polluting the terminal or IDE stderr stream.
+def silence_c_output(stdout: bool = True, stderr: bool = True):
+    """Temporarily redirect OS-level file descriptors 1 (stdout) and/or 2 (stderr) to /dev/null.
+    Silences low-level C library output (such as PortAudio AUHAL DBUG printf to stdout
+    and CoreAudio stderr warnings) from polluting the terminal or IDE stream.
     """
+    saved_stdout = None
     saved_stderr = None
     try:
-        stderr_fd = sys.stderr.fileno()
-        saved_stderr = os.dup(stderr_fd)
-        devnull = os.open(os.devnull, os.O_WRONLY)
-        os.dup2(devnull, stderr_fd)
-        os.close(devnull)
+        if stdout:
+            sys.stdout.flush()
+            stdout_fd = sys.stdout.fileno()
+            saved_stdout = os.dup(stdout_fd)
+            devnull_out = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull_out, stdout_fd)
+            os.close(devnull_out)
+        if stderr:
+            sys.stderr.flush()
+            stderr_fd = sys.stderr.fileno()
+            saved_stderr = os.dup(stderr_fd)
+            devnull_err = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull_err, stderr_fd)
+            os.close(devnull_err)
     except Exception:
         pass
 
     try:
         yield
     finally:
+        if saved_stdout is not None:
+            try:
+                sys.stdout.flush()
+                os.dup2(saved_stdout, sys.stdout.fileno())
+                os.close(saved_stdout)
+            except Exception:
+                pass
         if saved_stderr is not None:
             try:
+                sys.stderr.flush()
                 os.dup2(saved_stderr, sys.stderr.fileno())
                 os.close(saved_stderr)
             except Exception:
                 pass
+
+def silence_stderr():
+    """Backwards-compatible wrapper redirecting both C stdout and stderr to silence PortAudio C logging."""
+    return silence_c_output(stdout=True, stderr=True)
 
 _coreaudio = None
 try:
@@ -286,17 +308,17 @@ class AudioRecorder:
             return True
 
         with self._sd_lock:
-            with silence_stderr():
-                # Cancel standby idle timer if running
-                if self._idle_timer:
-                    self._idle_timer.cancel()
-                    self._idle_timer = None
+            # Cancel standby idle timer if running
+            if self._idle_timer:
+                self._idle_timer.cancel()
+                self._idle_timer = None
 
-                # Dynamically resolve target device
-                target_device = self.device
-                device_label = "System Default"
-                dev_sr = None
+            # Dynamically resolve target device
+            target_device = self.device
+            device_label = "System Default"
+            dev_sr = None
 
+            with silence_c_output():
                 if target_device is None or target_device == "default":
                     # Ensure PortAudio matches CoreAudio's native real-time default input before opening stream
                     ca_default = get_coreaudio_default_input_name()
@@ -335,45 +357,46 @@ class AudioRecorder:
                             except Exception:
                                 target_device = None
 
-                # ⚡ 1. Check if an active warm standby stream already exists on this exact device
-                if self.stream is not None and self.stream.active and self.active_device_id == target_device:
-                    self.audio_chunks = []
-                    self.start_time = time.time()
-                    self.recording = True
-                    AudioRecorder._is_any_recording = True
-                    print(f"[Scriber] ⚡ Reusing warm audio stream on: '{device_label}' (0ms startup latency)")
-                    return True
-
-                # If an old stream is active on a different device or closed, close it asynchronously
-                if self.stream:
-                    old_stream = self.stream
-                    self.stream = None
-                    self.active_device_id = None
-                    def _close_old(s):
-                        try:
-                            s.abort()
-                        except Exception:
-                            pass
-                        try:
-                            s.close()
-                        except Exception:
-                            pass
-                    threading.Thread(target=_close_old, args=(old_stream,), daemon=True).start()
-
+            # ⚡ 1. Check if an active warm standby stream already exists on this exact device
+            if self.stream is not None and self.stream.active and self.active_device_id == target_device:
                 self.audio_chunks = []
                 self.start_time = time.time()
-                self.active_sample_rate = self.sample_rate
-                self._first_audio_event.clear()
+                self.recording = True
+                AudioRecorder._is_any_recording = True
+                print(f"[Scriber] ⚡ Reusing warm audio stream on: '{device_label}' (0ms startup latency)")
+                return True
 
-                print(f"[Scriber] 🎙️ Opening microphone stream on: '{device_label}' (device_id={target_device})")
+            # If an old stream is active on a different device or closed, close it asynchronously
+            if self.stream:
+                old_stream = self.stream
+                self.stream = None
+                self.active_device_id = None
+                def _close_old(s):
+                    try:
+                        s.abort()
+                    except Exception:
+                        pass
+                    try:
+                        s.close()
+                    except Exception:
+                        pass
+                threading.Thread(target=_close_old, args=(old_stream,), daemon=True).start()
 
-                # Attempt to open stream at 16000 Hz. If device rejects it, fallback to device default rate
-                opened = False
-                candidates = [self.sample_rate]
-                if dev_sr and dev_sr not in candidates:
-                    candidates.append(dev_sr)
-                candidates.extend([48000, 44100])
+            self.audio_chunks = []
+            self.start_time = time.time()
+            self.active_sample_rate = self.sample_rate
+            self._first_audio_event.clear()
 
+            print(f"[Scriber] 🎙️ Opening microphone stream on: '{device_label}' (device_id={target_device})")
+
+            # Attempt to open stream at 16000 Hz. If device rejects it, fallback to device default rate
+            opened = False
+            candidates = [self.sample_rate]
+            if dev_sr and dev_sr not in candidates:
+                candidates.append(dev_sr)
+            candidates.extend([48000, 44100])
+
+            with silence_c_output():
                 for sr in candidates:
                     try:
                         self.stream = sd.InputStream(

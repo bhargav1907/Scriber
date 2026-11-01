@@ -67,6 +67,16 @@ class TestAudioRecorder(unittest.TestCase):
             pass
         self.assertEqual(sys.stderr.fileno(), original_fd)
 
+    def test_silence_c_output_context_manager(self):
+        import sys
+        from backend.audio_recorder import silence_c_output
+        orig_out = sys.stdout.fileno()
+        orig_err = sys.stderr.fileno()
+        with silence_c_output(stdout=True, stderr=True):
+            pass
+        self.assertEqual(sys.stdout.fileno(), orig_out)
+        self.assertEqual(sys.stderr.fileno(), orig_err)
+
     def test_process_audio_zero_trimming(self):
         rec = AudioRecorder(sample_rate=16000)
         rec.active_sample_rate = 16000
