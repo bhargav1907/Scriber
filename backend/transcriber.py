@@ -44,12 +44,13 @@ MLX_MODEL_MAP = {
 # Comprehensive compiled regex patterns targeting Whisper silence/noise hallucinations
 # (closed caption credits, YouTube outros, subtitle scrapers, sound effect tags, web domains)
 HALLUCINATION_PATTERNS = [
-    # Subtitle / Closed Captioning / Transcriber credits
-    re.compile(r"(?i)\b(closed\s+caption(s|ing)?|subtitles?|captions?|transcrib(ed|ing|er)?)\b"),
+    # Subtitle / Closed Captioning / Transcriber credits (e.g. "Subtitles by Amara.org", "Transcribed by Otter")
+    re.compile(r"(?i)^\s*(subtitles?|closed\s+caption(s|ing)?|captions?|transcribed?)\s+(by|from|courtesy of)\b.*$"),
+    re.compile(r"(?i)^\s*(subtitles?|closed\s+caption(s|ing)?|captions?)\s*[.!]?\s*$"),
     # Isolated web domains (e.g. Brandhagen.com, amara.org)
     re.compile(r"(?i)^\s*([a-zA-Z0-9_-]+\s+){0,2}[a-zA-Z0-9_-]+\.(com|org|net|io|tv|cc|fm|gg)\s*[.!]?\s*$"),
-    # Outros & YouTube artifact phrases
-    re.compile(r"(?i)\b(thank\s+you\s+for\s+watching|thanks\s+for\s+watching|thank\s+you\s+for\s+listening|thanks\s+for\s+listening|please\s+subscribe|like\s+and\s+subscribe|see\s+you\s+(in\s+the\s+)?next\s+(video|time)|all\s+rights\s+reserved|copyright)\b"),
+    # Outros & YouTube artifact phrases when isolated
+    re.compile(r"(?i)^\s*(thank\s+you\s+for\s+watching|thanks\s+for\s+watching|thank\s+you\s+for\s+listening|thanks\s+for\s+listening|please\s+subscribe|like\s+and\s+subscribe|see\s+you\s+(in\s+the\s+)?next\s+(video|time)|all\s+rights\s+reserved|copyright)\s*[.!]?\s*$"),
     # Isolated gratitude or greetings when they make up the whole phrase
     re.compile(r"(?i)^\s*(thank\s+you(\s+(very|so)\s+much)?|thanks|you|bye|goodbye|welcome)\s*[.!]?\s*$"),
     # Reaction / Sound effect hallucinations
@@ -91,24 +92,20 @@ def is_hallucination(text: str, custom_vocabulary: list[str] | None = None) -> b
     1. Rejects empty or purely non-alphanumeric punctuation output.
     2. Matches closed-caption credits, URLs, YouTube outros, and sound effect artifacts via regex.
     3. Detects prompt prefix echoes and n-gram repetition loops.
+    4. Guards multi-word authentic human speech (>7 words) from false-positive discarding.
     """
     if not text or not text.strip():
         return True
 
     stripped = text.strip()
 
-    # Reject autoregressive repetition loops
+    # Reject autoregressive repetition loops (e.g. "thank you thank you thank you")
     if has_repetition_loop(stripped):
         return True
 
     # Reject non-alphanumeric punctuation (e.g. "!", "...", ".", "?", etc.)
     if not re.search(r"[a-zA-Z0-9]", stripped):
         return True
-
-    # Check compiled regex patterns
-    for p in HALLUCINATION_PATTERNS:
-        if p.search(stripped):
-            return True
 
     # Check custom vocabulary prompt echoing
     if custom_vocabulary:
@@ -117,6 +114,16 @@ def is_hallucination(text: str, custom_vocabulary: list[str] | None = None) -> b
         if words == ["vocabulary"]:
             return True
         if words and all(w in vocab_set for w in words) and len(set(words)) >= max(2, len(vocab_set) * 0.5):
+            return True
+
+    # If the text is multi-word authentic human speech (> 7 words) and not a repetition loop,
+    # it is genuine speech and must never be falsely discarded by silence credit patterns.
+    if len(stripped.split()) > 7:
+        return False
+
+    # Check compiled regex patterns for isolated short silence hallucinations
+    for p in HALLUCINATION_PATTERNS:
+        if p.search(stripped):
             return True
 
     return False

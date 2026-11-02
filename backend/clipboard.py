@@ -104,14 +104,14 @@ def _restore_clipboard_string(prev_text: str):
 def paste_text(
     text: str,
     restore_previous: bool = True,
-    restore_delay: float = 0.35,
+    restore_delay: float = 2.0,
     target_app: dict | None = None,
 ) -> bool:
     """
     Copy text to clipboard, then simulate Cmd+V in the frontmost application.
     If restore_previous is True, captures the prior clipboard (all types & data) and
-    restores it after restore_delay (0.35s) using an atomic changeCount guard so the user
-    can immediately paste whatever they copied prior to dictating.
+    restores it after restore_delay (default 2.0s) using an atomic changeCount guard so the user
+    can manually paste the transcription if needed before the prior clipboard is restored.
     """
     if not text or not text.strip():
         return False

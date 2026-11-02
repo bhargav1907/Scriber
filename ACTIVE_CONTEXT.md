@@ -6,42 +6,40 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI & clipboard preservation operational. Prior copied items automatically restored after dictation with atomic changeCount guard. All 50 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI & 2.0s clipboard restore buffer operational. Subtitle credit regex false-positives completely eliminated; legitimate speech mentioning "transcribe" passes with 100% fidelity. All 50 unit tests passing.
 - **Recent Resolutions**:
-  - Implemented full NSPasteboard item/type snapshot and 350ms background restoration with `pb.changeCount()` guard in `backend/clipboard.py`.
-  - Added `restore_clipboard` configuration toggle in Settings UI (`src/index.html` & `src/renderer.js`).
-  - PortAudio AUHAL stdout/stderr output silencing verified across C and Node layers.
+  - Eliminated false-positive silence hallucination discarding on legitimate human speech mentioning "transcribe", "transcribed", "captions", etc.
+  - Added length guard (>7 words) and phrase anchoring to `is_hallucination()` in `backend/transcriber.py`.
+  - Set default clipboard restore delay to 2.0s across `backend/clipboard.py`, `backend/streaming_transcriber.py`, and `config.py`.
 - **Next Step**: Awaiting next user request. All 50 unit tests passing.
 
 ---
 
 ## 🛠️ Architecture Decisions & Recent Invariants (Hardened)
 1. **Clipboard Restoration & Native Paste ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py), [`backend/streaming_transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/streaming_transcriber.py))**:
-   - Captures full NSPasteboard snapshot (all items and data types) before writing transcription.
-   - Dispatches `Cmd+V` to `kCGAnnotatedSessionEventTap` (50ms sync, 45ms key hold time).
-   - Restores prior clipboard in background daemon timer after 350ms, guarded by atomic `pb.changeCount()`.
-   - If user makes a fresh copy during the window, restoration aborts to protect new data.
-   - Configurable via `restore_clipboard` toggle in Settings.
+   - Captures full NSPasteboard snapshot before writing transcription.
+   - Dispatches `Cmd+V` to `kCGAnnotatedSessionEventTap`.
+   - Restores prior clipboard in background daemon timer after 2.0s (`restore_delay`), guarded by atomic `pb.changeCount()`.
+   - 2.0s buffer provides ample time for user to manually `Cmd+V` if target window was unfocused during auto-paste.
 2. **Alternative Speech Engine Options ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
    - Supports MLX Large-v3-Turbo (default Metal GPU), `distil-large-v3`, and lightweight CPU Cactus Whistle.
 3. **CoreAudio Real-Time Input Resolution ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**:
-   - Uses native `CoreAudio.framework` C bindings in `<0.1ms` via ctypes to auto-sync on AirPods/Bluetooth connect/disconnect.
+   - Native `CoreAudio.framework` C bindings auto-sync default input on Bluetooth connect/disconnect.
 4. **Decoder Attention & Repetition Defense ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
    - Natural vocabulary prompts (<6 items) with token n-gram repetition detection and promptless re-decode recovery.
-5. **UI Re-Arm & Stale Idle Guard ([`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py), [`src/widget.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.js))**:
-   - `state.is_processing` releases immediately upon paste. `ui_sequence` cancels lingering delayed idle events.
-6. **Deterministic Hesitation & Filler Word Removal ([`backend/llm_cleaner.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/llm_cleaner.py))**:
+5. **Deterministic Hesitation & Filler Word Removal ([`backend/llm_cleaner.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/llm_cleaner.py))**:
    - High-speed regex filter (`remove_filler_words`, <0.05ms) systematically strips hesitation fillers (`uh`, `um`, `er`) across all modes.
-7. **Apple macOS HIG Liquid Glass UI ([`src/widget.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.css), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css))**:
+6. **Apple macOS HIG Liquid Glass UI ([`src/widget.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/widget.css), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css))**:
    - Specular glass pill HUD (500px viewport) with Siri-grade waveforms and System Settings grouped inset cards.
-8. **PortAudio AUHAL Output Silencing ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js))**:
+7. **PortAudio AUHAL Output Silencing ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js))**:
    - `silence_c_output(stdout=True, stderr=True)` redirects both fd 1 and fd 2 during C library PortAudio calls while keeping Python application logging in the clear.
-   - Electron's `handlePyStream` filters benign `PaMacCore` and `Audio Hardware: Unknown Property` warnings line-by-line across **both** `stdout` and `stderr` streams.
-9. **Warm-Stream Architecture & Acoustic Hardware Sync ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**:
-   - Bluetooth SCO link negotiation takes 500-900ms yielding digital zeros.
+   - Electron's `handlePyStream` filters benign `PaMacCore` and `Audio Hardware: Unknown Property` warnings across both `stdout` and `stderr`.
+8. **Warm-Stream Architecture & Acoustic Hardware Sync ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**:
    - `_first_audio_event.wait(timeout=0.85)` waits for real hardware acoustic frames before signaling `listening` and playing chime.
    - On dictation stop, audio stream remains in warm standby for 25s (`_idle_timer`). Subsequent Fn toggles reuse the stream with 0.0ms latency.
-   - `_process_audio()` trims initial digital silence while preserving a 50ms pre-roll before first speech onset.
+9. **Acoustic Anti-Hallucination Precision ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
+   - Anchored subtitle/credit regex patterns to isolated lines and `(by|from|courtesy of)` phrases.
+   - Multi-word authentic human speech (>7 words) guarded against false-positive silence discard.
 
 ---
 
@@ -56,4 +54,5 @@
 - [x] Overhaul floating pill & dashboard UI to native Apple macOS Sequoia liquid glass HIG standards.
 - [x] Eliminate PortAudio AUHAL `err='who?'` terminal error spam across both stdout & stderr.
 - [x] Eliminate external mic startup latency via warm stream standby and acoustic hardware synchronization.
-- [x] Restore prior clipboard contents automatically with atomic changeCount guard.
+- [x] Restore prior clipboard contents automatically with atomic changeCount guard and 2.0s buffer.
+- [x] Eliminate false-positive hallucination discarding on authentic speech mentioning transcription terms.

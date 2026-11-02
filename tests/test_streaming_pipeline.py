@@ -41,6 +41,9 @@ class TestStreamingPipeline(unittest.TestCase):
         self.assertTrue(st._is_silence_or_hallucination("Vocabulary: Claude, Antigravity, Scriber."))
         self.assertFalse(st._is_silence_or_hallucination("Testing the dictation pipeline"))
         self.assertFalse(st._is_silence_or_hallucination("This is amazing!"))
+        self.assertFalse(st._is_silence_or_hallucination("Please transcribe this audio clip for me"))
+        self.assertFalse(st._is_silence_or_hallucination("I want to paste the transcribed text over there"))
+        self.assertFalse(st._is_silence_or_hallucination("We need to add closed captions to the video"))
 
     def test_finalize_execution_success(self):
         st = StreamingTranscriber(
