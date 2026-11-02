@@ -35,7 +35,7 @@ class StreamingTranscriber:
         llm_enabled: bool = True,
         target_app: dict | None = None,
         restore_clipboard: bool = True,
-        restore_delay: float = 2.0,
+        restore_delay: float = 5.0,
     ):
         self.transcriber = transcriber
         self.cleaner = cleaner

@@ -167,7 +167,7 @@ async def start_recording():
     word_reps = state.config.get("word_replacements", {})
     app_name = state.current_app.get("name") if state.current_app else None
     restore_clip = state.config.get("restore_clipboard", True)
-    restore_del = float(state.config.get("restore_delay", 2.0))
+    restore_del = float(state.config.get("restore_delay", 5.0))
 
     state.streaming_transcriber = StreamingTranscriber(
         transcriber=state.transcriber,

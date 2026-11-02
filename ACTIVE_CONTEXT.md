@@ -6,11 +6,10 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI & 2.0s clipboard restore buffer operational. Subtitle credit regex false-positives completely eliminated; legitimate speech mentioning "transcribe" passes with 100% fidelity. All 50 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI & 5.0s clipboard restore buffer operational. All 50 unit tests passing.
 - **Recent Resolutions**:
-  - Eliminated false-positive silence hallucination discarding on legitimate human speech mentioning "transcribe", "transcribed", "captions", etc.
-  - Added length guard (>7 words) and phrase anchoring to `is_hallucination()` in `backend/transcriber.py`.
-  - Set default clipboard restore delay to 2.0s across `backend/clipboard.py`, `backend/streaming_transcriber.py`, and `config.py`.
+  - Updated clipboard restore delay to 5.0s across `backend/clipboard.py`, `backend/streaming_transcriber.py`, `backend/config.py`, and `~/.scriber/config.json`.
+  - Gives users a generous 5-second window to manually paste (`Cmd+V`) transcriptions if cursor was unfocused during dictation.
 - **Next Step**: Awaiting next user request. All 50 unit tests passing.
 
 ---
@@ -19,8 +18,8 @@
 1. **Clipboard Restoration & Native Paste ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py), [`backend/streaming_transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/streaming_transcriber.py))**:
    - Captures full NSPasteboard snapshot before writing transcription.
    - Dispatches `Cmd+V` to `kCGAnnotatedSessionEventTap`.
-   - Restores prior clipboard in background daemon timer after 2.0s (`restore_delay`), guarded by atomic `pb.changeCount()`.
-   - 2.0s buffer provides ample time for user to manually `Cmd+V` if target window was unfocused during auto-paste.
+   - Restores prior clipboard in background daemon timer after 5.0s (`restore_delay`), guarded by atomic `pb.changeCount()`.
+   - 5.0s buffer provides ample time for user to manually `Cmd+V` if target window was unfocused during auto-paste.
 2. **Alternative Speech Engine Options ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
    - Supports MLX Large-v3-Turbo (default Metal GPU), `distil-large-v3`, and lightweight CPU Cactus Whistle.
 3. **CoreAudio Real-Time Input Resolution ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**:
@@ -54,5 +53,5 @@
 - [x] Overhaul floating pill & dashboard UI to native Apple macOS Sequoia liquid glass HIG standards.
 - [x] Eliminate PortAudio AUHAL `err='who?'` terminal error spam across both stdout & stderr.
 - [x] Eliminate external mic startup latency via warm stream standby and acoustic hardware synchronization.
-- [x] Restore prior clipboard contents automatically with atomic changeCount guard and 2.0s buffer.
+- [x] Restore prior clipboard contents automatically with atomic changeCount guard and 5.0s buffer.
 - [x] Eliminate false-positive hallucination discarding on authentic speech mentioning transcription terms.
