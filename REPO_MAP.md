@@ -33,6 +33,8 @@
 
 ### `backend/clipboard.py`
   > Scriber — High-Performance Native macOS Clipboard & Paste
+  - `def _capture_clipboard_snapshot()`
+  - `def _restore_clipboard_snapshot(snapshot, expected_change_count)`
   - `def _restore_clipboard_string(prev_text)`
   - `def paste_text(text, restore_previous, restore_delay, target_app)`
 
@@ -105,7 +107,7 @@
 ### `backend/streaming_transcriber.py`
   > Scriber — Dictation Pipeline Orchestrator
   - **class `StreamingTranscriber`**
-    - `def __init__(self, transcriber, cleaner, custom_vocabulary, word_replacements, app_name, mode, llm_enabled, target_app)`
+    - `def __init__(self, transcriber, cleaner, custom_vocabulary, word_replacements, app_name, mode, llm_enabled, target_app, restore_clipboard)`
     - `def _is_silence_or_hallucination(self, text)`
     - `async def finalize(self, full_audio_np, auto_paste)`
 

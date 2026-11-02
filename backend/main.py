@@ -166,6 +166,7 @@ async def start_recording():
     custom_vocab = state.config.get("custom_vocabulary", [])
     word_reps = state.config.get("word_replacements", {})
     app_name = state.current_app.get("name") if state.current_app else None
+    restore_clip = state.config.get("restore_clipboard", True)
 
     state.streaming_transcriber = StreamingTranscriber(
         transcriber=state.transcriber,
@@ -176,6 +177,7 @@ async def start_recording():
         mode=state.current_mode,
         llm_enabled=llm_enabled,
         target_app=state.current_app,
+        restore_clipboard=restore_clip,
     )
 
     await broadcast({
@@ -410,6 +412,7 @@ ALLOWED_CONFIG_TYPES = {
     "audio_ducking": (bool,),
     "llm_cleanup_enabled": (bool,),
     "auto_paste": (bool,),
+    "restore_clipboard": (bool,),
     "custom_vocabulary": (list,),
     "word_replacements": (dict,),
     "sound_effects": (bool,),

@@ -70,5 +70,45 @@ class TestClipboard(unittest.TestCase):
         current_clipboard = self.pb.stringForType_(AppKit.NSPasteboardTypeString)
         self.assertEqual(current_clipboard, "Restored String")
 
+    def test_clipboard_restore_lifecycle_with_changecount_guard(self):
+        """Ensures paste_text preserves and restores prior clipboard after paste."""
+        import time
+        from backend.clipboard import _capture_clipboard_snapshot, _restore_clipboard_snapshot
+
+        # Set prior content
+        self.pb.clearContents()
+        self.pb.setString_forType_("Prior User Copy 999", AppKit.NSPasteboardTypeString)
+
+        with patch("backend.clipboard.Quartz.CGEventPost"):
+            # Execute paste with immediate restore delay (50ms for testing)
+            paste_text("Transcribed Content", restore_previous=True, restore_delay=0.05)
+            
+            # Immediately after paste_text returns, the pasteboard holds the transcribed text
+            self.assertEqual(self.pb.stringForType_(AppKit.NSPasteboardTypeString), "Transcribed Content")
+
+            # Wait for background restore timer (0.05s + buffer)
+            time.sleep(0.12)
+
+            # Now the pasteboard has been restored to the prior content
+            self.assertEqual(self.pb.stringForType_(AppKit.NSPasteboardTypeString), "Prior User Copy 999")
+
+    def test_clipboard_restore_aborts_if_user_copied_new_item(self):
+        """Ensures restore is aborted if the user or another app copied something new in the interim."""
+        from backend.clipboard import _restore_clipboard_snapshot
+
+        snapshot = [{"public.utf8-plain-text": b"Old Prior Content"}]
+        # Current change count
+        curr_cc = self.pb.changeCount()
+
+        # Simulate user copying something new (which changes changeCount)
+        self.pb.clearContents()
+        self.pb.setString_forType_("Fresh User Copy", AppKit.NSPasteboardTypeString)
+
+        # Attempt restore with the stale change count (curr_cc)
+        _restore_clipboard_snapshot(snapshot, expected_change_count=curr_cc)
+
+        # Must NOT overwrite the fresh copy!
+        self.assertEqual(self.pb.stringForType_(AppKit.NSPasteboardTypeString), "Fresh User Copy")
+
 if __name__ == "__main__":
     unittest.main()

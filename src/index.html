@@ -230,10 +230,20 @@
             <div class="setting-row">
               <div class="setting-label">
                 <span>Auto Paste into Frontmost App</span>
-                <span class="setting-desc">Instantly injects transcript into cursor position and restores clipboard</span>
+                <span class="setting-desc">Instantly injects transcript into active cursor position</span>
               </div>
               <label class="toggle">
                 <input type="checkbox" id="settingAutoPaste" checked>
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">
+                <span>Restore Prior Clipboard</span>
+                <span class="setting-desc">Preserves and restores your previous clipboard so you can paste it right after dictation</span>
+              </div>
+              <label class="toggle">
+                <input type="checkbox" id="settingRestoreClipboard" checked>
                 <span class="toggle-slider"></span>
               </label>
             </div>

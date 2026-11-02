@@ -17,6 +17,7 @@ DEFAULT_CONFIG = {
     "llm_model": "llama3.2:3b",
     "ollama_host": "http://localhost:11434",
     "auto_paste": True,
+    "restore_clipboard": True,
     "sound_effects": True,
     "input_device": None,
     "dictation_mode": "auto",  # auto, browser, general, email, code, notes, chat, raw

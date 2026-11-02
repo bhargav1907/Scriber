@@ -34,6 +34,7 @@ class StreamingTranscriber:
         mode: str = "general",
         llm_enabled: bool = True,
         target_app: dict | None = None,
+        restore_clipboard: bool = True,
     ):
         self.transcriber = transcriber
         self.cleaner = cleaner
@@ -43,6 +44,7 @@ class StreamingTranscriber:
         self.mode = mode
         self.llm_enabled = llm_enabled
         self.target_app = target_app
+        self.restore_clipboard = restore_clipboard
 
     def _is_silence_or_hallucination(self, text: str) -> bool:
         """Filter out Whisper silence phantom outputs, non-speech punctuation, and prompt echoing hallucinations."""
@@ -126,7 +128,12 @@ class StreamingTranscriber:
         # 4. Reliable Text Delivery via Native AppKit Cmd+V (<0.5ms) with clipboard preservation
         if auto_paste and cleaned_text and cleaned_text.strip():
             try:
-                paste_text(cleaned_text, target_app=self.target_app)
+                paste_text(
+                    cleaned_text,
+                    restore_previous=self.restore_clipboard,
+                    restore_delay=0.35,
+                    target_app=self.target_app,
+                )
             except Exception as e:
                 print(f"[Scriber] Paste text error: {e}")
 

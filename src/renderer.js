@@ -37,6 +37,7 @@ const settingWhisperModel = document.getElementById('settingWhisperModel');
 const settingAudioDucking = document.getElementById('settingAudioDucking');
 const settingLLMCleanup   = document.getElementById('settingLLMCleanup');
 const settingAutoPaste    = document.getElementById('settingAutoPaste');
+const settingRestoreClipboard = document.getElementById('settingRestoreClipboard');
 const settingLLMModel     = document.getElementById('settingLLMModel');
 const settingOllamaHost   = document.getElementById('settingOllamaHost');
 const btnClearHistory     = document.getElementById('btnClearHistory');
@@ -486,6 +487,7 @@ function applyConfig(config) {
   settingWhisperModel.value = config.whisper_model || 'large-v3-turbo';
   settingLLMCleanup.checked = config.llm_cleanup_enabled !== false;
   settingAutoPaste.checked = config.auto_paste !== false;
+  if (settingRestoreClipboard) settingRestoreClipboard.checked = config.restore_clipboard !== false;
   settingAudioDucking.checked = config.audio_ducking === true;
   settingLLMModel.value = config.llm_model || 'llama3.2:3b';
   settingOllamaHost.value = config.ollama_host || 'http://localhost:11434';
@@ -563,6 +565,9 @@ settingLLMCleanup.addEventListener('change', () => {
   showToast(`AI Text Cleanup: ${enabled ? 'Enabled' : 'Disabled'}`);
 });
 settingAutoPaste.addEventListener('change', () => sendConfigUpdate('auto_paste', settingAutoPaste.checked));
+if (settingRestoreClipboard) {
+  settingRestoreClipboard.addEventListener('change', () => sendConfigUpdate('restore_clipboard', settingRestoreClipboard.checked));
+}
 settingLLMModel.addEventListener('change', () => sendConfigUpdate('llm_model', settingLLMModel.value));
 settingOllamaHost.addEventListener('change', () => sendConfigUpdate('ollama_host', settingOllamaHost.value));
 
