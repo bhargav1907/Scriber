@@ -6,20 +6,21 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI & 5.0s clipboard restore buffer operational. All 50 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, hardware-level Quartz paste (`kCGHIDEventTap`) & non-disruptive focus preservation operational. All 51 unit tests passing.
 - **Recent Resolutions**:
-  - Updated clipboard restore delay to 5.0s across `backend/clipboard.py`, `backend/streaming_transcriber.py`, `backend/config.py`, and `~/.scriber/config.json`.
-  - Gives users a generous 5-second window to manually paste (`Cmd+V`) transcriptions if cursor was unfocused during dictation.
-- **Next Step**: Awaiting next user request. All 50 unit tests passing.
+  - Investigated the last transcriptions (IDs 597–601) and identified two root causes for intermittent paste failures:
+    1. Keystroke injection was targeting `kCGAnnotatedSessionEventTap`, which is silently filtered or dropped by Chromium/Aside webviews, sandboxed apps, and session transitions. Upgraded to hardware-level `kCGHIDEventTap` with `kCGEventSourceStateHIDSystemState`.
+    2. Stale `target_app` reactivation logic was calling `activateWithOptions_` and stealing focus/blurring inputs even when the user was already focused on their target window with the cursor in place. Added `_ensure_target_focus()` to preserve active external focus and only restore focus if Scriber itself had stolen the foreground.
+- **Next Step**: Awaiting user feedback. All 51 unit tests passing.
 
 ---
 
 ## 🛠️ Architecture Decisions & Recent Invariants (Hardened)
-1. **Clipboard Restoration & Native Paste ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py), [`backend/streaming_transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/streaming_transcriber.py))**:
+1. **Clipboard Restoration & Hardware Native Paste ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py), [`backend/streaming_transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/streaming_transcriber.py))**:
    - Captures full NSPasteboard snapshot before writing transcription.
-   - Dispatches `Cmd+V` to `kCGAnnotatedSessionEventTap`.
+   - Dispatches `Cmd+V` strictly to `kCGHIDEventTap` using `kCGEventSourceStateHIDSystemState`, guaranteeing hardware-level input delivery across all macOS apps (Chromium, Aside, Apple Mail, Terminal, TextEdit, Electron).
+   - Preserves user focus via `_ensure_target_focus`: never calls `activateWithOptions_` if an external app is already frontmost, preventing window blur and dropped keystrokes.
    - Restores prior clipboard in background daemon timer after 5.0s (`restore_delay`), guarded by atomic `pb.changeCount()`.
-   - 5.0s buffer provides ample time for user to manually `Cmd+V` if target window was unfocused during auto-paste.
 2. **Alternative Speech Engine Options ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
    - Supports MLX Large-v3-Turbo (default Metal GPU), `distil-large-v3`, and lightweight CPU Cactus Whistle.
 3. **CoreAudio Real-Time Input Resolution ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**:
@@ -55,3 +56,4 @@
 - [x] Eliminate external mic startup latency via warm stream standby and acoustic hardware synchronization.
 - [x] Restore prior clipboard contents automatically with atomic changeCount guard and 5.0s buffer.
 - [x] Eliminate false-positive hallucination discarding on authentic speech mentioning transcription terms.
+- [x] Eliminate intermittent paste drops via hardware kCGHIDEventTap injection and non-disruptive focus preservation.

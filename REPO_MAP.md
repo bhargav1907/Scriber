@@ -36,6 +36,7 @@
   - `def _capture_clipboard_snapshot()`
   - `def _restore_clipboard_snapshot(snapshot, expected_change_count)`
   - `def _restore_clipboard_string(prev_text)`
+  - `def _ensure_target_focus(target_app)`
   - `def paste_text(text, restore_previous, restore_delay, target_app)`
 
 ### `backend/config.py`

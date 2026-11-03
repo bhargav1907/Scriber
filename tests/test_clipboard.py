@@ -43,7 +43,7 @@ class TestClipboard(unittest.TestCase):
         """
         Regression guard for the double-paste bug:
         Ensures exactly 2 CGEventPost calls occur (1 key_down, 1 key_up),
-        and strictly targets kCGAnnotatedSessionEventTap without multicast to kCGHIDEventTap.
+        and strictly targets kCGHIDEventTap for universal hardware-level delivery.
         """
         test_string = "Regression Test Guard"
         with patch("backend.clipboard.Quartz.CGEventPost") as mock_post:
@@ -52,11 +52,11 @@ class TestClipboard(unittest.TestCase):
             # Exactly 2 event posts: 1 down, 1 up. Any count > 2 means duplicate keystrokes!
             self.assertEqual(mock_post.call_count, 2, f"Expected exactly 2 CGEventPost calls (down + up), got {mock_post.call_count}")
             
-            # Verify each post targeted kCGAnnotatedSessionEventTap
+            # Verify each post targeted kCGHIDEventTap
             for call_args in mock_post.call_args_list:
                 tap_target = call_args[0][0]
-                self.assertEqual(tap_target, Quartz.kCGAnnotatedSessionEventTap,
-                                 "CGEventPost must target kCGAnnotatedSessionEventTap to avoid double-posting via HID tap")
+                self.assertEqual(tap_target, Quartz.kCGHIDEventTap,
+                                 "CGEventPost must target kCGHIDEventTap to guarantee delivery across all apps")
 
     def test_empty_string_guard(self):
         """Ensures empty or whitespace-only strings are safely ignored without touching the clipboard."""
@@ -109,6 +109,14 @@ class TestClipboard(unittest.TestCase):
 
         # Must NOT overwrite the fresh copy!
         self.assertEqual(self.pb.stringForType_(AppKit.NSPasteboardTypeString), "Fresh User Copy")
+
+    def test_paste_text_calls_ensure_target_focus(self):
+        """Ensures paste_text delegates focus management to _ensure_target_focus."""
+        target = {"pid": 11111, "bundle_id": "com.brave.Browser"}
+        with patch("backend.clipboard._ensure_target_focus") as mock_focus, \
+             patch("backend.clipboard.Quartz.CGEventPost"):
+            paste_text("Focus delegation test", restore_previous=False, target_app=target)
+            mock_focus.assert_called_once_with(target)
 
 if __name__ == "__main__":
     unittest.main()

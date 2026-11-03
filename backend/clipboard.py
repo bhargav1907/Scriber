@@ -4,6 +4,7 @@ Copies text via AppKit NSPasteboard (<0.1ms) and simulates Cmd+V via Quartz CGEv
 Preserves and restores prior user clipboard contents in the background with atomic changeCount guard.
 """
 
+import os
 import time
 import threading
 import subprocess
@@ -101,6 +102,51 @@ def _restore_clipboard_string(prev_text: str):
     _restore_clipboard_snapshot(prev_text, expected_change_count=None)
 
 
+def _ensure_target_focus(target_app: dict | None) -> bool:
+    """
+    Ensure the user's active application receives the paste event.
+    If the frontmost app is Scriber itself (e.g. pill HUD or settings window),
+    restore focus to target_app before posting keystrokes.
+    If the frontmost app is already an external application, do NOT disturb focus
+    so text is pasted directly wherever the user has placed their cursor.
+    Returns True if target_app was reactivated, False if external focus was preserved.
+    """
+    if not HAS_NATIVE:
+        return False
+
+    try:
+        ws = AppKit.NSWorkspace.sharedWorkspace()
+        front_app = ws.frontmostApplication()
+        scriber_pids = {os.getpid(), os.getppid()}
+        is_scriber_frontmost = False
+        if front_app:
+            front_bid = (front_app.bundleIdentifier() or "").strip()
+            front_pid = front_app.processIdentifier()
+            if front_pid in scriber_pids or front_bid in {"com.github.Electron", "com.scriber.app"}:
+                is_scriber_frontmost = True
+
+        if is_scriber_frontmost and target_app:
+            pid = target_app.get("pid")
+            bid = target_app.get("bundle_id")
+            app_obj = None
+            if pid:
+                app_obj = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+            elif bid:
+                matched = AppKit.NSRunningApplication.runningApplicationsWithBundleIdentifier_(bid)
+                if matched:
+                    app_obj = matched[0]
+            if app_obj and not app_obj.isActive():
+                app_obj.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
+                for _ in range(15):
+                    if app_obj.isActive():
+                        break
+                    time.sleep(0.01)
+                return True
+    except Exception as e:
+        print(f"[Scriber] Focus management error: {e}")
+    return False
+
+
 def paste_text(
     text: str,
     restore_previous: bool = True,
@@ -132,40 +178,27 @@ def paste_text(
             pb.setString_forType_(text, AppKit.NSPasteboardTypeString)
             scriber_change_count = pb.changeCount()
 
-            # Ensure target application is active / frontmost before posting keystroke
-            if target_app:
-                try:
-                    pid = target_app.get("pid")
-                    bid = target_app.get("bundle_id")
-                    app_obj = None
-                    if pid:
-                        app_obj = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
-                    elif bid:
-                        matched = AppKit.NSRunningApplication.runningApplicationsWithBundleIdentifier_(bid)
-                        if matched:
-                            app_obj = matched[0]
-                    if app_obj and not app_obj.isActive():
-                        app_obj.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
-                        time.sleep(0.04)
-                except Exception:
-                    pass
+            # If the frontmost app is Scriber itself, restore focus to target_app
+            _ensure_target_focus(target_app)
 
             # 50ms pause for macOS pasteboard change notification to propagate across processes
             time.sleep(0.05)
 
-            # Post native Cmd+V keyboard events to the focused session event tap
-            # Use session event source to ensure Chromium / Brave event queues process the synthetic keystroke
-            src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateCombinedSessionState)
+            # Post native Cmd+V keyboard events to the system hardware event tap (kCGHIDEventTap).
+            # Hardware-level injection routes directly through WindowServer to the active focused control
+            # across all applications (Chromium, Electron, Aside, Mail, Terminal, TextEdit) without being
+            # dropped by annotated session filters.
+            src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateHIDSystemState)
             event_down = Quartz.CGEventCreateKeyboardEvent(src, 9, True)
             Quartz.CGEventSetFlags(event_down, Quartz.kCGEventFlagMaskCommand)
-            Quartz.CGEventPost(Quartz.kCGAnnotatedSessionEventTap, event_down)
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap, event_down)
 
             # 45ms hold time ensures target application event loops (Chromium, Electron, etc.) register the keypress
             time.sleep(0.045)
 
             event_up = Quartz.CGEventCreateKeyboardEvent(src, 9, False)
             Quartz.CGEventSetFlags(event_up, Quartz.kCGEventFlagMaskCommand)
-            Quartz.CGEventPost(Quartz.kCGAnnotatedSessionEventTap, event_up)
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap, event_up)
 
             # Background thread restores previous clipboard with atomic changeCount verification
             if restore_previous and snapshot is not None:
