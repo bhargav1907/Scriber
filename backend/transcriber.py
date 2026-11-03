@@ -222,8 +222,9 @@ class Transcriber:
         valid_terms = [v.strip() for v in custom_vocabulary if isinstance(v, str) and v.strip()]
         if not valid_terms:
             return None
-        # Format as a natural sentence with at most 6 key terms to avoid attention saturation
-        terms_slice = valid_terms[:6]
+        # Format as a natural sentence with up to 18 key terms to guide Whisper vocabulary
+        # without saturating the prompt buffer or triggering attention repetition loops
+        terms_slice = valid_terms[:18]
         return f"Conversational speech mentioning {', '.join(terms_slice)}."
 
     def transcribe(self, audio_source: str | np.ndarray, custom_vocabulary: list[str] | None = None) -> str:

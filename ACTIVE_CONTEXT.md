@@ -6,12 +6,14 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, hardware-level Quartz paste (`kCGHIDEventTap`) & non-disruptive focus preservation operational. All 51 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, hardware-level Quartz paste (`kCGHIDEventTap`), expanded 18-token Whisper vocabulary prompt & developer homophone normalization operational. All 51 unit tests passing.
 - **Recent Resolutions**:
-  - Investigated the last transcriptions (IDs 597–601) and identified two root causes for intermittent paste failures:
-    1. Keystroke injection was targeting `kCGAnnotatedSessionEventTap`, which is silently filtered or dropped by Chromium/Aside webviews, sandboxed apps, and session transitions. Upgraded to hardware-level `kCGHIDEventTap` with `kCGEventSourceStateHIDSystemState`.
-    2. Stale `target_app` reactivation logic was calling `activateWithOptions_` and stealing focus/blurring inputs even when the user was already focused on their target window with the cursor in place. Added `_ensure_target_focus()` to preserve active external focus and only restore focus if Scriber itself had stolen the foreground.
-- **Next Step**: Awaiting user feedback. All 51 unit tests passing.
+  - Investigated transcription quality degradation across recent recordings (IDs 630–636):
+    1. Identified that enabling macOS "Voice Isolation" with background audio was causing aggressive spectral gating that clipped unstressed consonants/endings ("something" → "some nice", "text in" → "texting").
+    2. Whisper prompt vocabulary was previously hard-capped at only 6 terms; expanded `_build_initial_prompt` in `backend/transcriber.py` to up to 18 terms so active technical terms reach Whisper's attention.
+    3. Added tech homophone & compound normalization in `backend/llm_cleaner.py` (`CloudBoard CLI` → `Claude Code CLI`, `Tavoli` → `Tavily`, `ClaudeMD` → `CLAUDE.md`, `texting terminal` → `text in terminal`).
+    4. Added modern developer terms (`Claude Code`, `CLAUDE.md`, `Tavily`, `ByteDance`, `CLI`) to user's `~/.scriber/config.json` custom vocabulary.
+- **Next Step**: User to switch macOS mic mode from "Voice Isolation" back to "Standard". All 51 unit tests passing.
 
 ---
 

@@ -120,6 +120,12 @@ class LLMCleaner:
             res = re.sub(r'\bcloud\b', 'Claude', res, flags=re.IGNORECASE)
 
         # 2. General tech acoustic split/homophone fixes
+        res = re.sub(r'\b(cloud\s*board|cloud\s+code)\s+cli\b', 'Claude Code CLI', res, flags=re.IGNORECASE)
+        res = re.sub(r'\bcloud\s*board\b', 'Claude Code', res, flags=re.IGNORECASE)
+        res = re.sub(r'\b(claude\s*md|claude\s+\.md)\b', 'CLAUDE.md', res, flags=re.IGNORECASE)
+        res = re.sub(r'\btavoli(\s+api)?\b', r'Tavily\1', res, flags=re.IGNORECASE)
+        res = re.sub(r'\btexting\s+terminal\b', 'text in terminal', res, flags=re.IGNORECASE)
+        res = re.sub(r'\bbytedance\b', 'ByteDance', res, flags=re.IGNORECASE)
         res = re.sub(r'\b(get\s+hub|git\s+hub)\b', 'GitHub', res, flags=re.IGNORECASE)
         res = re.sub(r'\bmac\s+os\b', 'macOS', res, flags=re.IGNORECASE)
         res = re.sub(r'\b(chat\s*gpt|chat\s+g\s*p\s*t)\b', 'ChatGPT', res, flags=re.IGNORECASE)
