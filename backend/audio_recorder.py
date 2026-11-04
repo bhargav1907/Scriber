@@ -357,8 +357,27 @@ class AudioRecorder:
                             except Exception:
                                 target_device = None
 
-            # ⚡ 1. Check if an active warm standby stream already exists on this exact device
-            if self.stream is not None and self.stream.active and self.active_device_id == target_device:
+            # ⚡ 1. Safely check if an active warm standby stream already exists on this exact device
+            is_warm_active = False
+            if self.stream is not None:
+                try:
+                    is_warm_active = bool(self.stream.active)
+                except Exception as e:
+                    # Stream pointer was invalidated by CoreAudio (e.g. Bluetooth connection/disconnection or sleep/wake)
+                    print(f"[Scriber] ⚠️ Warm stream invalidated by audio device change ({e}), discarding.")
+                    is_warm_active = False
+                    try:
+                        self.stream.abort()
+                    except Exception:
+                        pass
+                    try:
+                        self.stream.close()
+                    except Exception:
+                        pass
+                    self.stream = None
+                    self.active_device_id = None
+
+            if is_warm_active and self.active_device_id == target_device:
                 self.audio_chunks = []
                 self.start_time = time.time()
                 self.recording = True
@@ -416,6 +435,31 @@ class AudioRecorder:
                         self.stream = None
                         self.active_device_id = None
                         continue
+
+            # If opening failed, force PortAudio to re-enumerate devices and try one more time
+            # This handles Bluetooth SCO devices (Bose, AirPods, etc.) that just finished connecting
+            if not opened:
+                AudioRecorder.refresh_devices()
+                with silence_c_output():
+                    for sr in candidates:
+                        try:
+                            self.stream = sd.InputStream(
+                                device=target_device,
+                                samplerate=sr,
+                                channels=self.channels,
+                                dtype="float32",
+                                callback=self._audio_callback,
+                                blocksize=1024,
+                            )
+                            self.stream.start()
+                            self.active_sample_rate = sr
+                            self.active_device_id = target_device
+                            opened = True
+                            break
+                        except Exception:
+                            self.stream = None
+                            self.active_device_id = None
+                            continue
 
             if not opened:
                 print(f"[Scriber] ❌ Failed to open microphone stream on device '{device_label}'. Please verify microphone permissions in macOS System Settings → Privacy & Security → Microphone.")

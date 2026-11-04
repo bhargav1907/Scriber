@@ -361,6 +361,8 @@ async def lifespan(app: FastAPI):
                     has_changed, devices_data = AudioRecorder.check_for_device_changes()
                     if has_changed:
                         print(f"[Scriber] 🎧 Audio device configuration changed: Default is now '{devices_data.get('default_name')}'")
+                        # Cleanly close any stale warm stream so the next recording immediately opens on the new device
+                        state.recorder.close()
                         await broadcast({
                             "type": "audio_devices_update",
                             "audio_devices": devices_data,

@@ -6,18 +6,22 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, hardware-level Quartz paste (`kCGHIDEventTap`), expanded 18-token Whisper vocabulary prompt & developer homophone normalization operational. All 51 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, resilient Bluetooth & device-switch audio stream recovery operational. All 52 unit tests passing.
 - **Recent Resolutions**:
-  - Investigated transcription quality degradation across recent recordings (IDs 630–636):
-    1. Identified that enabling macOS "Voice Isolation" with background audio was causing aggressive spectral gating that clipped unstressed consonants/endings ("something" → "some nice", "text in" → "texting").
-    2. Whisper prompt vocabulary was previously hard-capped at only 6 terms; expanded `_build_initial_prompt` in `backend/transcriber.py` to up to 18 terms so active technical terms reach Whisper's attention.
-    3. Added tech homophone & compound normalization in `backend/llm_cleaner.py` (`CloudBoard CLI` → `Claude Code CLI`, `Tavoli` → `Tavily`, `ClaudeMD` → `CLAUDE.md`, `texting terminal` → `text in terminal`).
-    4. Added modern developer terms (`Claude Code`, `CLAUDE.md`, `Tavily`, `ByteDance`, `CLI`) to user's `~/.scriber/config.json` custom vocabulary.
-- **Next Step**: User to switch macOS mic mode from "Voice Isolation" back to "Standard". All 51 unit tests passing.
+  - Investigated and resolved `Invalid stream pointer [PaErrorCode -9988]` when connecting Bluetooth devices (Bose Open Earbuds Ultra):
+    1. Identified that connecting Bluetooth headphones causes CoreAudio to reallocate audio hardware graphs, severing and invalidating any warm standby stream pointer created on the built-in mic.
+    2. An unguarded `self.stream.active` check in `AudioRecorder.start()` was raising `PortAudioError: Invalid stream pointer [PaErrorCode -9988]`, crashing `start()` before the dead stream could be closed and causing an infinite error loop on subsequent `Fn` keypresses.
+    3. Wrapped warm stream validation in `try...except`, safely discarding/closing invalidated stream pointers and resetting `self.stream = None`.
+    4. Updated `device_watcher()` in `backend/main.py` to immediately call `state.recorder.close()` whenever an audio hardware change is detected.
+    5. Added PortAudio re-enumeration retry in `AudioRecorder.start()` for connecting Bluetooth SCO devices.
+- **Next Step**: Awaiting user test on Bose Open Earbuds Ultra. All 52 unit tests passing.
 
 ---
 
 ## 🛠️ Architecture Decisions & Recent Invariants (Hardened)
+1. **Bluetooth Audio & Stream Invalidation Defense ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**:
+   - `stream.active` checks are always guarded with `try...except` to catch `paBadStreamPtr` (-9988) when CoreAudio resets audio graphs on Bluetooth headset connection/disconnection.
+   - CoreAudio watcher triggers `state.recorder.close()` immediately on device route changes to prevent stale warm streams from persisting across hardware devices.
 1. **Clipboard Restoration & Hardware Native Paste ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py), [`backend/streaming_transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/streaming_transcriber.py))**:
    - Captures full NSPasteboard snapshot before writing transcription.
    - Dispatches `Cmd+V` strictly to `kCGHIDEventTap` using `kCGEventSourceStateHIDSystemState`, guaranteeing hardware-level input delivery across all macOS apps (Chromium, Aside, Apple Mail, Terminal, TextEdit, Electron).
@@ -59,3 +63,4 @@
 - [x] Restore prior clipboard contents automatically with atomic changeCount guard and 5.0s buffer.
 - [x] Eliminate false-positive hallucination discarding on authentic speech mentioning transcription terms.
 - [x] Eliminate intermittent paste drops via hardware kCGHIDEventTap injection and non-disruptive focus preservation.
+- [x] Eliminate Invalid stream pointer [PaErrorCode -9988] on Bluetooth connect/disconnect via resilient warm-stream recovery.

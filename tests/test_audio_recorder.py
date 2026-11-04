@@ -112,5 +112,32 @@ class TestAudioRecorder(unittest.TestCase):
         self.assertIsNone(rec.stream)
         self.assertFalse(rec.recording)
 
+    def test_invalid_stream_pointer_recovery(self):
+        """Regression test for [PaErrorCode -9988] Invalid stream pointer on audio device switch."""
+        from unittest.mock import MagicMock, patch
+        rec = AudioRecorder(sample_rate=16000)
+        
+        # Simulate an invalidated warm stream (e.g. after Bluetooth disconnect or CoreAudio device switch)
+        bad_stream = MagicMock()
+        type(bad_stream).active = property(lambda self: (_ for _ in ()).throw(Exception("Invalid stream pointer [PaErrorCode -9988]")))
+        rec.stream = bad_stream
+        rec.active_device_id = 999
+
+        # When start() runs, it must gracefully discard the bad stream pointer without crashing
+        with patch("backend.audio_recorder.sd.InputStream") as mock_input_stream, \
+             patch.object(rec._first_audio_event, "wait"):
+            mock_stream_instance = MagicMock()
+            mock_stream_instance.active = True
+            mock_input_stream.return_value = mock_stream_instance
+
+            ok = rec.start()
+            self.assertTrue(ok)
+            # Bad stream abort/close should have been called
+            bad_stream.abort.assert_called()
+            bad_stream.close.assert_called()
+            self.assertTrue(rec.recording)
+        
+        rec.close()
+
 if __name__ == "__main__":
     unittest.main()
