@@ -80,15 +80,15 @@ class TestAudioRecorder(unittest.TestCase):
     def test_process_audio_zero_trimming(self):
         rec = AudioRecorder(sample_rate=16000)
         rec.active_sample_rate = 16000
-        # 8000 samples of pure zeros (0.5s) followed by audio signal starting immediately > 1e-4
+        # 8000 samples of pure zeros (0.5s) followed by audio signal starting immediately > 0.003
         zeros = np.zeros((8000, 1), dtype=np.float32)
         signal = np.full((8000, 1), 0.2, dtype=np.float32)
         rec.audio_chunks = [zeros, signal]
 
         audio_np, _ = rec._process_audio()
         self.assertIsNotNone(audio_np)
-        # Should trim leading zeros but keep 50ms (800 samples) pre-roll: 8000 + 800 = 8800 samples
-        self.assertEqual(len(audio_np), 8800)
+        # Should trim leading zeros but keep 120ms (1920 samples) pre-roll: 8000 + 1920 = 9920 samples
+        self.assertEqual(len(audio_np), 9920)
 
     def test_hardware_sync_event_trigger(self):
         rec = AudioRecorder(sample_rate=16000)

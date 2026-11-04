@@ -426,6 +426,8 @@ class AudioRecorder:
                             callback=self._audio_callback,
                             blocksize=1024,
                         )
+                        self.recording = True
+                        AudioRecorder._is_any_recording = True
                         self.stream.start()
                         self.active_sample_rate = sr
                         self.active_device_id = target_device
@@ -434,6 +436,8 @@ class AudioRecorder:
                     except Exception:
                         self.stream = None
                         self.active_device_id = None
+                        self.recording = False
+                        AudioRecorder._is_any_recording = False
                         continue
 
             # If opening failed, force PortAudio to re-enumerate devices and try one more time
@@ -451,6 +455,8 @@ class AudioRecorder:
                                 callback=self._audio_callback,
                                 blocksize=1024,
                             )
+                            self.recording = True
+                            AudioRecorder._is_any_recording = True
                             self.stream.start()
                             self.active_sample_rate = sr
                             self.active_device_id = target_device
@@ -459,6 +465,8 @@ class AudioRecorder:
                         except Exception:
                             self.stream = None
                             self.active_device_id = None
+                            self.recording = False
+                            AudioRecorder._is_any_recording = False
                             continue
 
             if not opened:
@@ -471,11 +479,10 @@ class AudioRecorder:
             # External Bluetooth devices (AirPods, Bose, etc.) negotiate SCO audio links over 500-900ms.
             # Wait until CoreAudio delivers the first non-zero audio chunk before confirming start,
             # ensuring UI state and start chime align with physical audio capture.
+            # Any audio frames arriving during this synchronization are safely accumulated in self.audio_chunks!
             self._first_audio_event.wait(timeout=0.85)
 
             self.start_time = time.time()
-            self.recording = True
-            AudioRecorder._is_any_recording = True
             return True
 
     def stop(self) -> tuple[np.ndarray | None, float, str | None]:
@@ -551,20 +558,30 @@ class AudioRecorder:
         audio = np.concatenate(self.audio_chunks, axis=0).flatten()
         self.audio_chunks = []
 
-        # 1. Resample to 16 kHz if recorded at a different rate
+        # 1. Resample to 16 kHz with anti-aliasing filter
         if self.active_sample_rate != self.sample_rate and len(audio) > 0:
-            target_len = int(round(len(audio) * self.sample_rate / self.active_sample_rate))
-            audio = np.interp(
-                np.linspace(0, len(audio), target_len, endpoint=False),
-                np.arange(len(audio)),
-                audio,
-            ).astype(np.float32)
+            try:
+                from math import gcd
+                from scipy import signal
+                orig_sr = int(round(self.active_sample_rate))
+                targ_sr = int(round(self.sample_rate))
+                g = gcd(targ_sr, orig_sr)
+                up = targ_sr // g
+                down = orig_sr // g
+                audio = signal.resample_poly(audio, up, down).astype(np.float32)
+            except Exception as e:
+                target_len = int(round(len(audio) * self.sample_rate / self.active_sample_rate))
+                audio = np.interp(
+                    np.linspace(0, len(audio), target_len, endpoint=False),
+                    np.arange(len(audio)),
+                    audio,
+                ).astype(np.float32)
 
         # 2. Trim initial digital zero padding (from Bluetooth SCO link startup or pre-buffer)
-        # Retain a 50ms pre-roll before first acoustic onset so no initial consonant is clipped
-        nonzero_indices = np.where(np.abs(audio) > 1e-4)[0]
+        # Retain a generous 120ms pre-roll before first acoustic onset so no initial consonant or vowel is clipped
+        nonzero_indices = np.where(np.abs(audio) > 0.003)[0]
         if len(nonzero_indices) > 0 and nonzero_indices[0] > 0:
-            pre_roll_samples = int(0.05 * self.sample_rate)  # 50ms pre-roll
+            pre_roll_samples = int(0.12 * self.sample_rate)  # 120ms pre-roll
             trim_start = max(0, nonzero_indices[0] - pre_roll_samples)
             if trim_start > 0:
                 audio = audio[trim_start:]

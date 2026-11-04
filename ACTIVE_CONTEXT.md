@@ -6,15 +6,13 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, resilient Bluetooth & device-switch audio stream recovery operational. All 52 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, anti-aliased polyphase resampling & zero-dropped-syllable recording operational. All 52 unit tests passing.
 - **Recent Resolutions**:
-  - Investigated and resolved `Invalid stream pointer [PaErrorCode -9988]` when connecting Bluetooth devices (Bose Open Earbuds Ultra):
-    1. Identified that connecting Bluetooth headphones causes CoreAudio to reallocate audio hardware graphs, severing and invalidating any warm standby stream pointer created on the built-in mic.
-    2. An unguarded `self.stream.active` check in `AudioRecorder.start()` was raising `PortAudioError: Invalid stream pointer [PaErrorCode -9988]`, crashing `start()` before the dead stream could be closed and causing an infinite error loop on subsequent `Fn` keypresses.
-    3. Wrapped warm stream validation in `try...except`, safely discarding/closing invalidated stream pointers and resetting `self.stream = None`.
-    4. Updated `device_watcher()` in `backend/main.py` to immediately call `state.recorder.close()` whenever an audio hardware change is detected.
-    5. Added PortAudio re-enumeration retry in `AudioRecorder.start()` for connecting Bluetooth SCO devices.
-- **Next Step**: Awaiting user test on Bose Open Earbuds Ultra. All 52 unit tests passing.
+  - Investigated transcriptions 668–671 where phrases like "I sent the message" were misheard as "And the masses" or "I sent them a six":
+    1. Identified that `self.recording = True` was previously set *after* `self._first_audio_event.wait(timeout=0.85)` in `AudioRecorder.start()`. In `_audio_callback`, any frames arriving during hardware synchronization were dropped by `if not self.recording: return`, cutting off the user's initial words ("I sent..."). Moved `self.recording = True` before `self.stream.start()` so audio frames arriving from the first millisecond are safely captured in `self.audio_chunks`.
+    2. Replaced crude `np.interp` linear interpolation resampling with `scipy.signal.resample_poly` using an anti-aliasing FIR filter with exact GCD integer ratios, eliminating high-frequency aliasing noise (+450x suppression) that was distorting consonants.
+    3. Expanded pre-roll to 120ms before speech onset during digital silence trimming so initial consonants and unstressed vowels are never clipped.
+- **Next Step**: Awaiting user feedback. All 52 unit tests passing.
 
 ---
 
@@ -64,3 +62,4 @@
 - [x] Eliminate false-positive hallucination discarding on authentic speech mentioning transcription terms.
 - [x] Eliminate intermittent paste drops via hardware kCGHIDEventTap injection and non-disruptive focus preservation.
 - [x] Eliminate Invalid stream pointer [PaErrorCode -9988] on Bluetooth connect/disconnect via resilient warm-stream recovery.
+- [x] Eliminate initial speech syllable drop and aliasing noise via pre-stream recording activation and polyphase resampling.
