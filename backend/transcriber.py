@@ -47,8 +47,8 @@ HALLUCINATION_PATTERNS = [
     # Subtitle / Closed Captioning / Transcriber credits (e.g. "Subtitles by Amara.org", "Transcribed by Otter")
     re.compile(r"(?i)^\s*(subtitles?|closed\s+caption(s|ing)?|captions?|transcribed?)\s+(by|from|courtesy of)\b.*$"),
     re.compile(r"(?i)^\s*(subtitles?|closed\s+caption(s|ing)?|captions?)\s*[.!]?\s*$"),
-    # Isolated web domains (e.g. Brandhagen.com, amara.org)
-    re.compile(r"(?i)^\s*([a-zA-Z0-9_-]+\s+){0,2}[a-zA-Z0-9_-]+\.(com|org|net|io|tv|cc|fm|gg)\s*[.!]?\s*$"),
+    # Subtitle scraper domains specifically (e.g. Amara.org, opensubtitles, brandhagen.com)
+    re.compile(r"(?i)^\s*(?:subtitles?\s+(?:by|from)\s+)?(?:www\.)?(?:amara\.org|opensubtitles\.(?:org|com)|subscene\.com|addic7ed\.com|tvsubtitles\.net|titlovi\.com|podnapisi\.net|brandhagen\.com|yify-subtitles\.(?:org|com))\s*[.!]?\s*$"),
     # Outros & YouTube artifact phrases when isolated
     re.compile(r"(?i)^\s*(thank\s+you\s+for\s+watching|thanks\s+for\s+watching|thank\s+you\s+for\s+listening|thanks\s+for\s+listening|please\s+subscribe|like\s+and\s+subscribe|see\s+you\s+(in\s+the\s+)?next\s+(video|time)|all\s+rights\s+reserved|copyright)\s*[.!]?\s*$"),
     # Isolated gratitude or greetings when they make up the whole phrase
@@ -262,15 +262,15 @@ class Transcriber:
                 return ""
 
             # Frame-based Voice Activity Detection (50ms frames = 800 samples at 16kHz)
-            # Rejects long ambient recordings that only contain isolated mouse clicks or room rustle
+            # Rejects instantaneous non-speech clicks/pops (1 frame ~ 50ms) while allowing short words (>= 100ms)
             frame_len = 800
             num_frames = len(audio_np) // frame_len
             if num_frames > 0:
                 frames = audio_np[:num_frames * frame_len].reshape(num_frames, frame_len)
                 frame_rms = np.sqrt(np.mean(frames ** 2, axis=1))
-                active_speech_frames = int(np.sum(frame_rms > 0.007))
+                active_speech_frames = int(np.sum(frame_rms > 0.005))
                 active_ratio = active_speech_frames / num_frames
-                if active_speech_frames < 6 or (num_frames > 20 and active_ratio < 0.06):
+                if active_speech_frames < 2 or (num_frames > 40 and active_speech_frames < 4 and active_ratio < 0.03):
                     print(f"[Scriber] 🔇 Insufficient sustained voice activity (active_frames={active_speech_frames}, ratio={active_ratio:.3f}), skipping.")
                     return ""
 
