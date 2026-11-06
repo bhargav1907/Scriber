@@ -6,12 +6,12 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, anti-aliased polyphase resampling & zero-dropped-syllable recording operational. All 52 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, dynamic macOS Dock & Stage Manager window integration operational. All 52 unit tests passing.
 - **Recent Resolutions**:
-  - Investigated transcriptions 668–671 where phrases like "I sent the message" were misheard as "And the masses" or "I sent them a six":
-    1. Identified that `self.recording = True` was previously set *after* `self._first_audio_event.wait(timeout=0.85)` in `AudioRecorder.start()`. In `_audio_callback`, any frames arriving during hardware synchronization were dropped by `if not self.recording: return`, cutting off the user's initial words ("I sent..."). Moved `self.recording = True` before `self.stream.start()` so audio frames arriving from the first millisecond are safely captured in `self.audio_chunks`.
-    2. Replaced crude `np.interp` linear interpolation resampling with `scipy.signal.resample_poly` using an anti-aliasing FIR filter with exact GCD integer ratios, eliminating high-frequency aliasing noise (+450x suppression) that was distorting consonants.
-    3. Expanded pre-roll to 120ms before speech onset during digital silence trimming so initial consonants and unstressed vowels are never clipped.
+  - Investigated and resolved why the main Dashboard wasn't behaving like a normal Mac app in **Stage Manager**:
+    1. Identified that Scriber was hiding its Dock icon globally via `app.dock.hide()` (marking it as an `NSApplicationActivationPolicyAccessory`). macOS WindowServer and Stage Manager completely ignore Accessory apps, treating the dashboard as an unmanaged desktop overlay that stays pinned on screen and refuses to slide into the side strip when switching apps.
+    2. Implemented dynamic Dock activation: `mainWindow.on('show')` now calls `app.dock.show()`, enabling standard macOS app status, Stage Manager grouping, and Cmd+Tab switching while the dashboard is visible.
+    3. `mainWindow.on('hide')` calls `app.dock.hide()`, cleanly reverting Scriber back to a lightweight background menu-bar app with only the floating pill.
 - **Next Step**: Awaiting user feedback. All 52 unit tests passing.
 
 ---

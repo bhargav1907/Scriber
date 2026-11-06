@@ -253,9 +253,14 @@ function createMainWindow() {
   secureWebContents(mainWindow);
 
   mainWindow.on('show', () => {
+    app.dock?.show();
     ipcMain.emit('fetch-audio-devices');
     ipcMain.emit('fetch-history');
     ipcMain.emit('request-health');
+  });
+
+  mainWindow.on('hide', () => {
+    app.dock?.hide();
   });
 
   mainWindow.on('focus', () => {
