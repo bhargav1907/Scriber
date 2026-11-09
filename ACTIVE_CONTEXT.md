@@ -6,18 +6,26 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, dynamic macOS Dock & Stage Manager window integration operational. All 57 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, active foreground app resolution & Chromium/Brave webview paste delivery operational. All 62 unit tests passing.
 - **Recent Resolutions**:
-  - Investigated and resolved why dictating **"google.com"** (and short domain names / single words) returned **"No speech detected"**:
-    1. **Over-Broad Hallucination Regex**: Discovered that `HALLUCINATION_PATTERNS` contained an overly broad rule (`([a-zA-Z0-9_-]+\s+){0,2}[a-zA-Z0-9_-]+\.(com|org|net|io|tv|cc|fm|gg)`) meant for subtitle watermarks, which was unconditionally discarding `"google.com"`, `"github.com"`, `"go to google.com"`, and other valid domains as silence hallucinations. Replaced with a targeted scraper filter matching only known caption providers (`amara.org`, `opensubtitles`, `brandhagen.com`, etc.).
-    2. **Overly Restrictive Frame VAD**: The acoustic VAD required 6 continuous loud frames (>300ms, RMS > 0.007) and `active_ratio > 0.06`, which dropped briskly spoken single words and domain names before passing to Whisper. Tuned to require $\ge 2$ frames (~100ms) at RMS > 0.005, safely rejecting 1-frame (~20-50ms) impulse clicks/pops while passing short authentic speech.
-    3. Added comprehensive test coverage in [`tests/test_transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_transcriber.py) (57 total tests passing).
-- **Next Step**: Awaiting user feedback. All 57 unit tests passing.
+  - Investigated and resolved why transcriptions failed to paste in Brave on the Gemini web page (IDs 855–858):
+    1. **Active App Hijacking by Background Windows ([`backend/context_detector.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/context_detector.py))**: `get_frontmost_app()` previously prioritized raw `CGWindowListCopyWindowInfo` (Priority 1) ahead of Cocoa `NSWorkspace`. Under macOS Stage Manager or with background app windows (e.g. Aside, Notes), `CGWindowListCopyWindowInfo` returned background layer-0 windows ahead of the true active foreground application, incorrectly setting `target_app` to Aside instead of Brave. Re-architected `get_frontmost_app()` to prioritize `NSWorkspace.sharedWorkspace().frontmostApplication()` first for all external applications, falling back to WindowServer z-order strictly when Scriber itself is the frontmost app.
+    2. **Event Source Modifier Unification ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**: `paste_text` was creating keyboard events with `kCGEventSourceStateHIDSystemState`, which ties synthetic modifier states to physical hardware switches where Command is unpressed; Chromium's event dispatcher in webviews dropped or ignored the synthetic Command flag. Switched to `kCGEventSourceStateCombinedSessionState` and preserved event device flags via bitwise OR (`flags | kCGEventFlagMaskCommand`), ensuring Chromium and web components (Gemini rich-text editor) accept `Cmd+V`.
+    3. **Robust Target Focus Re-activation ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**: `_ensure_target_focus` only reactivated `target_app` if `is_scriber_frontmost` matched specific PIDs. Updated to activate `target_app` whenever `target_app` is not currently the active key application (`not app_obj.isActive()`), while preserving focus undisturbed when already active.
+    4. Added unit test coverage in [`tests/test_context_detector.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_context_detector.py) and [`tests/test_clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_clipboard.py) (all 62 tests passing).
+- **Next Step**: Awaiting user feedback. All 62 unit tests passing.
 
 ---
 
 ## 🛠️ Architecture Decisions & Recent Invariants (Hardened)
-1. **Bluetooth Audio & Stream Invalidation Defense ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**:
+1. **Active Foreground Application Detection ([`backend/context_detector.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/context_detector.py))**:
+   - `NSWorkspace.sharedWorkspace().frontmostApplication()` is the authoritative source of truth for the active focused application.
+   - WindowServer layer-0 inspection via `CGWindowListCopyWindowInfo` is utilized strictly as a fallback when Scriber itself (Electron/HUD) is frontmost, preventing background windows (Stage Manager, Aside, Notes) from hijacking `target_app`.
+2. **Clipboard Restoration & Combined Session Paste ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
+   - Dispatches `Cmd+V` using `kCGEventSourceStateCombinedSessionState` to ensure WindowServer and Chromium event loops accept the synthetic Command modifier flag.
+   - Preserves system and device-dependent event flags via bitwise OR (`Quartz.CGEventGetFlags(ev) | kCGEventFlagMaskCommand`).
+   - Ensures `target_app` is active before posting keystrokes (`_ensure_target_focus`), seamlessly restoring focus if blurred while preserving focus undisturbed when already active.
+3. **Bluetooth Audio & Stream Invalidation Defense ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**:
    - `stream.active` checks are always guarded with `try...except` to catch `paBadStreamPtr` (-9988) when CoreAudio resets audio graphs on Bluetooth headset connection/disconnection.
    - CoreAudio watcher triggers `state.recorder.close()` immediately on device route changes to prevent stale warm streams from persisting across hardware devices.
 1. **Clipboard Restoration & Hardware Native Paste ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py), [`backend/streaming_transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/streaming_transcriber.py))**:
@@ -64,3 +72,4 @@
 - [x] Eliminate Invalid stream pointer [PaErrorCode -9988] on Bluetooth connect/disconnect via resilient warm-stream recovery.
 - [x] Eliminate initial speech syllable drop and aliasing noise via pre-stream recording activation and polyphase resampling.
 - [x] Eliminate false-positive silence discard on domain names ("google.com") and short words via targeted scraper regex and tuned frame VAD.
+- [x] Eliminate Chromium/Brave webview paste drops by prioritizing NSWorkspace foreground app detection and unifying event source state.

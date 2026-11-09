@@ -105,14 +105,26 @@ APP_ICONS = {
 }
 
 
+def _get_workspace_frontmost_app():
+    """Isolated Cocoa call to allow clean testing without PyObjC selector mutation."""
+    return NSWorkspace.sharedWorkspace().frontmostApplication()
+
+
+def _get_running_app(pid: int):
+    """Isolated Cocoa call to allow clean testing without PyObjC selector mutation."""
+    return NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
+
+
 def get_frontmost_app() -> dict:
     """
     Detect the active frontmost macOS application.
-    Prioritizes direct Quartz WindowServer inspection (live z-order, zero runloop caching)
-    with graceful fallback to NSWorkspace (with runloop flush) and System Events.
+    Prioritizes in-process NSWorkspace query for the active application.
+    If the active application is Scriber itself (e.g. HUD pill or settings),
+    inspects WindowServer z-order via Quartz to find the target window beneath Scriber.
     """
     bid = ""
     raw_name = ""
+    pid = 0
 
     # Known system overlays and helper processes to ignore
     SYSTEM_IGNORE = {
@@ -121,65 +133,78 @@ def get_frontmost_app() -> dict:
         "screencapturekit", "universalaccessd", "autofill"
     }
     SCRIBER_PIDS = {os.getpid(), os.getppid()}
+    SCRIBER_BIDS = {"com.github.Electron", "com.scriber.app"}
 
-    # Priority 1: Direct Quartz Window Server inspection (always live, zero cache)
-    # Inspects on-screen windows in true z-order (<0.7ms, talks directly to WindowServer)
+    # Priority 1: In-process NSWorkspace query for the active application
     try:
-        windows = Quartz.CGWindowListCopyWindowInfo(
-            Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,
-            Quartz.kCGNullWindowID,
-        )
-        for w in windows:
-            layer = w.get("kCGWindowLayer", 0)
-            pid = w.get("kCGWindowOwnerPID", 0)
-            owner = (w.get("kCGWindowOwnerName", "") or "").strip()
-            owner_l = owner.lower()
-
-            # Normal application windows are layer 0
-            if layer != 0:
-                continue
-
-            # Skip Scriber processes & system overlays
-            if pid in SCRIBER_PIDS or owner_l in SYSTEM_IGNORE or owner_l in {"electron", "scriber"}:
-                continue
-
-            app = NSRunningApplication.runningApplicationWithProcessIdentifier_(pid)
-            if app:
-                app_bid = (app.bundleIdentifier() or "").strip()
-                # Skip if the bundle ID indicates Scriber/Electron helper
-                if app_bid in {"com.github.Electron", "com.scriber.app"}:
-                    continue
-                bid = app_bid
-                raw_name = (app.localizedName() or owner).strip()
-                if bid or raw_name:
-                    break
-            elif owner:
-                raw_name = owner
-                break
+        NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.001))
+        front_app = _get_workspace_frontmost_app()
+        if front_app:
+            f_bid = (front_app.bundleIdentifier() or "").strip()
+            f_pid = front_app.processIdentifier()
+            f_name = (front_app.localizedName() or "").strip()
+            # If the frontmost application is NOT Scriber, this is our true active target!
+            if (
+                f_pid not in SCRIBER_PIDS
+                and f_bid not in SCRIBER_BIDS
+                and f_name.lower() not in {"electron", "scriber"}
+            ):
+                bid = f_bid
+                raw_name = f_name
+                pid = f_pid
     except Exception:
         pass
 
-    # Priority 2: In-process NSWorkspace query with runloop flush fallback
+    # Priority 2: If Scriber is frontmost (or Priority 1 failed), look behind Scriber via Quartz WindowServer
     if not bid and not raw_name:
         try:
-            # Briefly pump the Cocoa runloop to process pending WindowServer notifications
-            NSRunLoop.currentRunLoop().runUntilDate_(NSDate.dateWithTimeIntervalSinceNow_(0.001))
-            app = NSWorkspace.sharedWorkspace().frontmostApplication()
-            if app:
-                bid = (app.bundleIdentifier() or "").strip()
-                raw_name = (app.localizedName() or "").strip()
+            windows = Quartz.CGWindowListCopyWindowInfo(
+                Quartz.kCGWindowListOptionOnScreenOnly | Quartz.kCGWindowListExcludeDesktopElements,
+                Quartz.kCGNullWindowID,
+            )
+            for w in windows:
+                layer = w.get("kCGWindowLayer", 0)
+                w_pid = w.get("kCGWindowOwnerPID", 0)
+                owner = (w.get("kCGWindowOwnerName", "") or "").strip()
+                owner_l = owner.lower()
+
+                # Normal application windows are layer 0
+                if layer != 0:
+                    continue
+
+                # Skip Scriber processes & system overlays
+                if w_pid in SCRIBER_PIDS or owner_l in SYSTEM_IGNORE or owner_l in {"electron", "scriber"}:
+                    continue
+
+                app = _get_running_app(w_pid)
+                if app:
+                    app_bid = (app.bundleIdentifier() or "").strip()
+                    # Skip if the bundle ID indicates Scriber/Electron helper
+                    if app_bid in SCRIBER_BIDS:
+                        continue
+                    bid = app_bid
+                    raw_name = (app.localizedName() or owner).strip()
+                    pid = w_pid
+                    if bid or raw_name:
+                        break
+                elif owner:
+                    raw_name = owner
+                    pid = w_pid
+                    break
         except Exception:
             pass
 
     # Priority 3: Fallback to System Events
     if not bid and not raw_name:
         try:
-            cmd = 'tell application "System Events" to return (bundle identifier of first application process whose frontmost is true) & "|||" & (name of first application process whose frontmost is true)'
+            cmd = 'tell application "System Events" to return (bundle identifier of first application process whose frontmost is true) & "|||" & (name of first application process whose frontmost is true) & "|||" & (unix id of first application process whose frontmost is true)'
             res = subprocess.run(["osascript", "-e", cmd], capture_output=True, text=True, timeout=0.3)
             if res.returncode == 0 and res.stdout.strip():
                 parts = res.stdout.strip().split("|||")
                 bid = parts[0].strip() if len(parts) > 0 else ""
                 raw_name = parts[1].strip() if len(parts) > 1 else ""
+                if len(parts) > 2 and parts[2].strip().isdigit():
+                    pid = int(parts[2].strip())
         except Exception:
             pass
 

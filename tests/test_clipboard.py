@@ -118,5 +118,36 @@ class TestClipboard(unittest.TestCase):
             paste_text("Focus delegation test", restore_previous=False, target_app=target)
             mock_focus.assert_called_once_with(target)
 
+    def test_ensure_target_focus_preserves_already_active_app(self):
+        """Ensures _ensure_target_focus does not disrupt an app that is already active."""
+        from backend.clipboard import _ensure_target_focus
+        from unittest.mock import MagicMock, patch
+        mock_app = MagicMock()
+        mock_app.isActive.return_value = True
+
+        with patch("backend.clipboard._get_target_running_app", return_value=mock_app):
+            result = _ensure_target_focus({"pid": 1234, "bundle_id": "com.brave.Browser"})
+            self.assertFalse(result)
+            mock_app.activateWithOptions_.assert_not_called()
+
+    def test_ensure_target_focus_activates_inactive_target_app(self):
+        """Ensures _ensure_target_focus reactivates target app if it is not currently active."""
+        from backend.clipboard import _ensure_target_focus
+        from unittest.mock import MagicMock, patch
+        mock_app = MagicMock()
+        mock_app.isActive.side_effect = [False, True]
+
+        with patch("backend.clipboard._get_target_running_app", return_value=mock_app):
+            result = _ensure_target_focus({"pid": 1234, "bundle_id": "com.brave.Browser"})
+            self.assertTrue(result)
+            mock_app.activateWithOptions_.assert_called_once()
+
+    def test_paste_text_uses_combined_session_source(self):
+        """Ensures CGEventSource is created with CombinedSessionState so Chromium/Brave accepts modifiers."""
+        with patch("backend.clipboard.Quartz.CGEventSourceCreate") as mock_src, \
+             patch("backend.clipboard.Quartz.CGEventPost"):
+            paste_text("Event Source Check", restore_previous=False)
+            mock_src.assert_called_once_with(Quartz.kCGEventSourceStateCombinedSessionState)
+
 if __name__ == "__main__":
     unittest.main()

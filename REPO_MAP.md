@@ -36,6 +36,7 @@
   - `def _capture_clipboard_snapshot()`
   - `def _restore_clipboard_snapshot(snapshot, expected_change_count)`
   - `def _restore_clipboard_string(prev_text)`
+  - `def _get_target_running_app(target_pid, target_bid)`
   - `def _ensure_target_focus(target_app)`
   - `def paste_text(text, restore_previous, restore_delay, target_app)`
 
@@ -46,6 +47,8 @@
 
 ### `backend/context_detector.py`
   > Scriber — Active Application Context Detector
+  - `def _get_workspace_frontmost_app()`
+  - `def _get_running_app(pid)`
   - `def get_frontmost_app()`
 
 ### `backend/database.py`
