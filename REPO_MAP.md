@@ -38,6 +38,10 @@
   - `def _restore_clipboard_string(prev_text)`
   - `def _get_target_running_app(target_pid, target_bid)`
   - `def _ensure_target_focus(target_app)`
+  - `def _get_ax_bindings()`
+  - `def _resolve_target_pid(target_app)`
+  - `def _paste_via_accessibility(pid)`
+  - `def _paste_via_quartz_hid()`
   - `def paste_text(text, restore_previous, restore_delay, target_app)`
 
 ### `backend/config.py`

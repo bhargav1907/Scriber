@@ -28,31 +28,45 @@ class TestClipboard(unittest.TestCase):
     def test_real_pasteboard_write_without_mocking(self):
         """Tests that paste_text actually updates the live macOS NSPasteboard with the transcription."""
         test_string = "Scriber Automated Test String 12345"
-        
-        # We allow paste_text to run against the real macOS NSPasteboard,
-        # but intercept Quartz.CGEventPost to prevent injecting a physical Cmd+V keystroke into the active window.
-        with patch("backend.clipboard.Quartz.CGEventPost") as mock_post:
+
+        # Allow paste_text to run against the real macOS NSPasteboard,
+        # while mocking UI paste dispatch so no keystrokes hit active windows.
+        with patch("backend.clipboard._paste_via_accessibility", return_value=False), \
+             patch("backend.clipboard.Quartz.CGEventPost"):
             result = paste_text(test_string, restore_previous=False)
             self.assertTrue(result)
-            
+
             # Verify live macOS pasteboard content directly via AppKit
             current_clipboard = self.pb.stringForType_(AppKit.NSPasteboardTypeString)
             self.assertEqual(current_clipboard, test_string)
 
-    def test_no_double_paste_event_dispatch(self):
+    def test_accessibility_paste_skips_quartz_to_prevent_double_paste(self):
         """
-        Regression guard for the double-paste bug:
-        Ensures exactly 2 CGEventPost calls occur (1 key_down, 1 key_up),
-        and strictly targets kCGHIDEventTap for universal hardware-level delivery.
+        Regression guard for double-paste:
+        When Tier 1 (_paste_via_accessibility) succeeds, Tier 2 Quartz keystrokes must NOT fire.
+        """
+        test_string = "Accessibility Primary Route"
+        with patch("backend.clipboard._resolve_target_pid", return_value=835), \
+             patch("backend.clipboard._paste_via_accessibility", return_value=True) as mock_ax, \
+             patch("backend.clipboard.Quartz.CGEventPost") as mock_post:
+            result = paste_text(test_string, restore_previous=False, target_app={"pid": 835, "bundle_id": "com.brave.Browser"})
+            self.assertTrue(result)
+            mock_ax.assert_called_once_with(835)
+            mock_post.assert_not_called()
+
+    def test_quartz_fallback_dispatches_4_step_cmd_v(self):
+        """
+        When Tier 1 (_paste_via_accessibility) is unavailable/disabled, Tier 2 posts the complete
+        4-step Cmd+V sequence (Cmd down -> V down -> V up -> Cmd up) strictly to kCGHIDEventTap.
         """
         test_string = "Regression Test Guard"
-        with patch("backend.clipboard.Quartz.CGEventPost") as mock_post:
+        with patch("backend.clipboard._paste_via_accessibility", return_value=False), \
+             patch("backend.clipboard.Quartz.CGEventPost") as mock_post:
             paste_text(test_string, restore_previous=False)
-            
-            # Exactly 2 event posts: 1 down, 1 up. Any count > 2 means duplicate keystrokes!
-            self.assertEqual(mock_post.call_count, 2, f"Expected exactly 2 CGEventPost calls (down + up), got {mock_post.call_count}")
-            
-            # Verify each post targeted kCGHIDEventTap
+
+            # Exactly 4 event posts: Cmd down (55), V down (9), V up (9), Cmd up (55)
+            self.assertEqual(mock_post.call_count, 4, f"Expected 4 CGEventPost calls, got {mock_post.call_count}")
+
             for call_args in mock_post.call_args_list:
                 tap_target = call_args[0][0]
                 self.assertEqual(tap_target, Quartz.kCGHIDEventTap,
@@ -79,7 +93,8 @@ class TestClipboard(unittest.TestCase):
         self.pb.clearContents()
         self.pb.setString_forType_("Prior User Copy 999", AppKit.NSPasteboardTypeString)
 
-        with patch("backend.clipboard.Quartz.CGEventPost"):
+        with patch("backend.clipboard._paste_via_accessibility", return_value=False), \
+             patch("backend.clipboard.Quartz.CGEventPost"):
             # Execute paste with immediate restore delay (50ms for testing)
             paste_text("Transcribed Content", restore_previous=True, restore_delay=0.05)
             
@@ -113,7 +128,8 @@ class TestClipboard(unittest.TestCase):
     def test_paste_text_calls_ensure_target_focus(self):
         """Ensures paste_text delegates focus management to _ensure_target_focus."""
         target = {"pid": 11111, "bundle_id": "com.brave.Browser"}
-        with patch("backend.clipboard._ensure_target_focus") as mock_focus, \
+        with patch("backend.clipboard._ensure_target_focus", return_value=False) as mock_focus, \
+             patch("backend.clipboard._paste_via_accessibility", return_value=False), \
              patch("backend.clipboard.Quartz.CGEventPost"):
             paste_text("Focus delegation test", restore_previous=False, target_app=target)
             mock_focus.assert_called_once_with(target)
@@ -142,12 +158,30 @@ class TestClipboard(unittest.TestCase):
             self.assertTrue(result)
             mock_app.activateWithOptions_.assert_called_once()
 
-    def test_paste_text_uses_combined_session_source(self):
-        """Ensures CGEventSource is created with CombinedSessionState so Chromium/Brave accepts modifiers."""
-        with patch("backend.clipboard.Quartz.CGEventSourceCreate") as mock_src, \
-             patch("backend.clipboard.Quartz.CGEventPost"):
+    def test_quartz_fallback_uses_private_source_and_clean_flags(self):
+        """Ensures Tier 2 Quartz HID Cmd+V uses an isolated Private source and clean Command flags without Fn leak."""
+        posted_events = []
+        def capture_post(tap, ev):
+            posted_events.append((tap, Quartz.CGEventGetIntegerValueField(ev, Quartz.kCGKeyboardEventKeycode), Quartz.CGEventGetFlags(ev)))
+
+        with patch("backend.clipboard._paste_via_accessibility", return_value=False), \
+             patch("backend.clipboard.Quartz.CGEventSourceCreate", wraps=Quartz.CGEventSourceCreate) as mock_src, \
+             patch("backend.clipboard.Quartz.CGEventPost", side_effect=capture_post):
             paste_text("Event Source Check", restore_previous=False)
-            mock_src.assert_called_once_with(Quartz.kCGEventSourceStateCombinedSessionState)
+            mock_src.assert_called_once_with(Quartz.kCGEventSourceStatePrivate)
+
+        self.assertEqual(len(posted_events), 4)
+        self.assertEqual(posted_events[0][1:], (55, Quartz.kCGEventFlagMaskCommand))  # Cmd down
+        self.assertEqual(posted_events[1][1:], (9, Quartz.kCGEventFlagMaskCommand))   # V down
+        self.assertEqual(posted_events[2][1:], (9, Quartz.kCGEventFlagMaskCommand))   # V up
+        self.assertEqual(posted_events[3][1:], (55, 0))                               # Cmd up
+
+    def test_ax_bindings_load_cleanly(self):
+        """Ensures macOS ApplicationServices/CoreFoundation AX bindings initialize without error."""
+        from backend.clipboard import _get_ax_bindings
+        bindings = _get_ax_bindings()
+        self.assertIsInstance(bindings, tuple)
+        self.assertEqual(len(bindings), 3)
 
 if __name__ == "__main__":
     unittest.main()

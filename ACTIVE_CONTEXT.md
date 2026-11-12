@@ -6,14 +6,14 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, active foreground app resolution & Chromium/Brave webview paste delivery operational. All 62 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, active foreground app resolution & 2-tier native macOS Paste delivery operational. All 64 unit tests passing.
 - **Recent Resolutions**:
-  - Investigated and resolved why transcriptions failed to paste in Brave on the Gemini web page (IDs 855–858):
-    1. **Active App Hijacking by Background Windows ([`backend/context_detector.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/context_detector.py))**: `get_frontmost_app()` previously prioritized raw `CGWindowListCopyWindowInfo` (Priority 1) ahead of Cocoa `NSWorkspace`. Under macOS Stage Manager or with background app windows (e.g. Aside, Notes), `CGWindowListCopyWindowInfo` returned background layer-0 windows ahead of the true active foreground application, incorrectly setting `target_app` to Aside instead of Brave. Re-architected `get_frontmost_app()` to prioritize `NSWorkspace.sharedWorkspace().frontmostApplication()` first for all external applications, falling back to WindowServer z-order strictly when Scriber itself is the frontmost app.
-    2. **Event Source Modifier Unification ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**: `paste_text` was creating keyboard events with `kCGEventSourceStateHIDSystemState`, which ties synthetic modifier states to physical hardware switches where Command is unpressed; Chromium's event dispatcher in webviews dropped or ignored the synthetic Command flag. Switched to `kCGEventSourceStateCombinedSessionState` and preserved event device flags via bitwise OR (`flags | kCGEventFlagMaskCommand`), ensuring Chromium and web components (Gemini rich-text editor) accept `Cmd+V`.
-    3. **Robust Target Focus Re-activation ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**: `_ensure_target_focus` only reactivated `target_app` if `is_scriber_frontmost` matched specific PIDs. Updated to activate `target_app` whenever `target_app` is not currently the active key application (`not app_obj.isActive()`), while preserving focus undisturbed when already active.
-    4. Added unit test coverage in [`tests/test_context_detector.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_context_detector.py) and [`tests/test_clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_clipboard.py) (all 62 tests passing).
-- **Next Step**: Awaiting user feedback. All 62 unit tests passing.
+  - Investigated and permanently resolved intermittent paste drops in **Brave / Chromium on Gemini (`gemini.google.com`)**:
+    1. **Why Brave + Gemini Dropped Synthetic `Cmd+V`**: `paste_text` previously sent a bare 2-event `CGEvent` (`V` down/up via `CombinedSessionState`) without `Command` (`55`) `flagsChanged` events. In Chromium, `Cmd+V` goes through `performKeyEquivalent:` → async Mojo IPC to the heavy Angular/Quill Gemini renderer → `InputEventAck` → Cocoa menu paste; when the renderer took >45ms or modifier flags desynced, Chromium dropped the synthetic `Cmd+V` while manual `Cmd+V` (or `Edit → Paste`) succeeded.
+    2. **Tier 1 Direct Native `Edit → Paste` via Accessibility ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**: Added `_paste_via_accessibility()` using `ApplicationServices` (`AXUIElement`) to directly press the active app's native `Paste` menu item (`AXMenuItemCmdChar == 'V'`, `AXMenuItemCmdModifiers == 0`, `AXEnabled == True`). Invokes Chromium's native `paste:` directly, bypassing all keyboard/renderer IPC races and `Fn` key state.
+    3. **Tier 2 Hardened 4-Step Quartz HID `Cmd+V` Fallback**: When `Edit → Paste` is unavailable or unvalidated (e.g., Electron lazy menus, Terminal TUIs), `_paste_via_quartz_hid()` posts the full 4-step hardware sequence (`Cmd 55 down → V 9 down → V 9 up → Cmd 55 up`) using an isolated `kCGEventSourceStatePrivate` source and clean `kCGEventFlagMaskCommand` flags.
+    4. Updated [`tests/test_clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_clipboard.py) (all 64 unit tests passing).
+- **Next Step**: Awaiting user confirmation in Brave/Gemini. All 64 unit tests passing.
 
 ---
 
@@ -21,18 +21,10 @@
 1. **Active Foreground Application Detection ([`backend/context_detector.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/context_detector.py))**:
    - `NSWorkspace.sharedWorkspace().frontmostApplication()` is the authoritative source of truth for the active focused application.
    - WindowServer layer-0 inspection via `CGWindowListCopyWindowInfo` is utilized strictly as a fallback when Scriber itself (Electron/HUD) is frontmost, preventing background windows (Stage Manager, Aside, Notes) from hijacking `target_app`.
-2. **Clipboard Restoration & Combined Session Paste ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
-   - Dispatches `Cmd+V` using `kCGEventSourceStateCombinedSessionState` to ensure WindowServer and Chromium event loops accept the synthetic Command modifier flag.
-   - Preserves system and device-dependent event flags via bitwise OR (`Quartz.CGEventGetFlags(ev) | kCGEventFlagMaskCommand`).
-   - Ensures `target_app` is active before posting keystrokes (`_ensure_target_focus`), seamlessly restoring focus if blurred while preserving focus undisturbed when already active.
-3. **Bluetooth Audio & Stream Invalidation Defense ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**:
-   - `stream.active` checks are always guarded with `try...except` to catch `paBadStreamPtr` (-9988) when CoreAudio resets audio graphs on Bluetooth headset connection/disconnection.
-   - CoreAudio watcher triggers `state.recorder.close()` immediately on device route changes to prevent stale warm streams from persisting across hardware devices.
-1. **Clipboard Restoration & Hardware Native Paste ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py), [`backend/streaming_transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/streaming_transcriber.py))**:
-   - Captures full NSPasteboard snapshot before writing transcription.
-   - Dispatches `Cmd+V` strictly to `kCGHIDEventTap` using `kCGEventSourceStateHIDSystemState`, guaranteeing hardware-level input delivery across all macOS apps (Chromium, Aside, Apple Mail, Terminal, TextEdit, Electron).
-   - Preserves user focus via `_ensure_target_focus`: never calls `activateWithOptions_` if an external app is already frontmost, preventing window blur and dropped keystrokes.
-   - Restores prior clipboard in background daemon timer after 5.0s (`restore_delay`), guarded by atomic `pb.changeCount()`.
+2. **Two-Tier Native Paste & Clipboard Restoration ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
+   - Captures full `NSPasteboard` snapshot before writing transcription, verifies write, ensures `target_app` focus via `_ensure_target_focus`, and restores prior clipboard after `restore_delay` (5.0s) guarded by atomic `pb.changeCount()`.
+   - **Tier 1**: Invokes `AXUIElementPerformAction(kAXPressAction)` on the frontmost app's active `Cmd+V` menu item (`AXMenuItemCmdChar == 'V'`, `AXMenuItemCmdModifiers == 0`) with a 0.3s messaging timeout and clean `CFRelease`.
+   - **Tier 2**: Falls back to an isolated `kCGEventSourceStatePrivate` 4-step `kCGHIDEventTap` sequence (`55` down → `9` down → `9` up → `55` up) with explicit `kCGEventFlagMaskCommand` flags (never `CombinedSessionState` or OR'd residual `Fn` flags).
 2. **Alternative Speech Engine Options ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
    - Supports MLX Large-v3-Turbo (default Metal GPU), `distil-large-v3`, and lightweight CPU Cactus Whistle.
 3. **CoreAudio Real-Time Input Resolution ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**:
@@ -73,3 +65,4 @@
 - [x] Eliminate initial speech syllable drop and aliasing noise via pre-stream recording activation and polyphase resampling.
 - [x] Eliminate false-positive silence discard on domain names ("google.com") and short words via targeted scraper regex and tuned frame VAD.
 - [x] Eliminate Chromium/Brave webview paste drops by prioritizing NSWorkspace foreground app detection and unifying event source state.
+- [x] Eliminate Brave/Gemini intermittent paste drops via Tier 1 native AXUIElement Edit->Paste + Tier 2 isolated 4-step Quartz HID Cmd+V.

@@ -6,6 +6,7 @@ Preserves and restores prior user clipboard contents in the background with atom
 
 import os
 import time
+import ctypes
 import threading
 import subprocess
 
@@ -153,6 +154,234 @@ def _ensure_target_focus(target_app: dict | None) -> bool:
     return False
 
 
+_AX_STATE = None
+
+
+def _get_ax_bindings():
+    """Lazy-load macOS ApplicationServices/CoreFoundation bindings and pre-allocate CFString keys."""
+    global _AX_STATE
+    if _AX_STATE is not None:
+        return _AX_STATE
+
+    try:
+        as_lib = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        cf_lib = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+
+        as_lib.AXIsProcessTrusted.restype = ctypes.c_bool
+        as_lib.AXUIElementCreateApplication.argtypes = [ctypes.c_int32]
+        as_lib.AXUIElementCreateApplication.restype = ctypes.c_void_p
+        as_lib.AXUIElementSetMessagingTimeout.argtypes = [ctypes.c_void_p, ctypes.c_float]
+        as_lib.AXUIElementSetMessagingTimeout.restype = ctypes.c_int32
+        as_lib.AXUIElementCopyAttributeValue.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        as_lib.AXUIElementCopyAttributeValue.restype = ctypes.c_int32
+        as_lib.AXUIElementPerformAction.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        as_lib.AXUIElementPerformAction.restype = ctypes.c_int32
+
+        cf_lib.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+        cf_lib.CFStringCreateWithCString.restype = ctypes.c_void_p
+        cf_lib.CFArrayGetCount.argtypes = [ctypes.c_void_p]
+        cf_lib.CFArrayGetCount.restype = ctypes.c_long
+        cf_lib.CFArrayGetValueAtIndex.argtypes = [ctypes.c_void_p, ctypes.c_long]
+        cf_lib.CFArrayGetValueAtIndex.restype = ctypes.c_void_p
+        cf_lib.CFStringGetCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_long, ctypes.c_uint32]
+        cf_lib.CFStringGetCString.restype = ctypes.c_bool
+        cf_lib.CFBooleanGetValue.argtypes = [ctypes.c_void_p]
+        cf_lib.CFBooleanGetValue.restype = ctypes.c_bool
+        cf_lib.CFNumberGetValue.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p]
+        cf_lib.CFNumberGetValue.restype = ctypes.c_bool
+        cf_lib.CFRelease.argtypes = [ctypes.c_void_p]
+        cf_lib.CFRelease.restype = None
+
+        k_utf8 = 0x08000100
+        keys = {
+            name: cf_lib.CFStringCreateWithCString(None, name.encode("utf-8"), k_utf8)
+            for name in (
+                "AXMenuBar",
+                "AXChildren",
+                "AXMenuItemCmdChar",
+                "AXMenuItemCmdModifiers",
+                "AXEnabled",
+                "AXPress",
+            )
+        }
+        _AX_STATE = (as_lib, cf_lib, keys)
+    except Exception:
+        _AX_STATE = False
+    return _AX_STATE
+
+
+def _resolve_target_pid(target_app: dict | None) -> int | None:
+    """Resolve the active external target application's PID (skipping Scriber itself)."""
+    if not HAS_NATIVE:
+        return None
+    scriber_pids = {os.getpid(), os.getppid()}
+    if target_app:
+        pid = target_app.get("pid")
+        bid = target_app.get("bundle_id")
+        app_obj = _get_target_running_app(pid, bid)
+        if app_obj and app_obj.isActive() and app_obj.processIdentifier() not in scriber_pids:
+            return int(app_obj.processIdentifier())
+
+    front = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+    if front:
+        f_pid = int(front.processIdentifier())
+        f_bid = (front.bundleIdentifier() or "").strip()
+        if f_pid not in scriber_pids and f_bid not in {"com.github.Electron", "com.scriber.app"}:
+            return f_pid
+    return None
+
+
+def _paste_via_accessibility(pid: int | None) -> bool:
+    """
+    Invoke the target application's native Edit -> Paste menu item via macOS Accessibility (AXUIElement).
+    Matches by keyboard shortcut (AXMenuItemCmdChar == 'V' and AXMenuItemCmdModifiers == 0, i.e. Cmd+V)
+    so it works regardless of macOS UI language, and bypasses Chromium performKeyEquivalent/Renderer IPC races.
+    """
+    if not pid:
+        return False
+
+    bindings = _get_ax_bindings()
+    if not bindings:
+        return False
+    as_lib, cf_lib, keys = bindings
+
+    if not as_lib.AXIsProcessTrusted():
+        return False
+
+    def _copy_attr(el, key_ref):
+        out = ctypes.c_void_p()
+        if as_lib.AXUIElementCopyAttributeValue(el, key_ref, ctypes.byref(out)) == 0 and out.value:
+            return out.value
+        return None
+
+    def _read_str(cf_val) -> str:
+        if not cf_val:
+            return ""
+        buf = ctypes.create_string_buffer(128)
+        if cf_lib.CFStringGetCString(cf_val, buf, 128, 0x08000100):
+            return buf.value.decode("utf-8", errors="ignore")
+        return ""
+
+    def _read_int(cf_val) -> int | None:
+        if not cf_val:
+            return None
+        out = ctypes.c_int64()
+        if cf_lib.CFNumberGetValue(cf_val, 4, ctypes.byref(out)):
+            return int(out.value)
+        return None
+
+    app_el = as_lib.AXUIElementCreateApplication(int(pid))
+    if not app_el:
+        return False
+
+    try:
+        as_lib.AXUIElementSetMessagingTimeout(app_el, 0.3)
+        menubar = _copy_attr(app_el, keys["AXMenuBar"])
+        if not menubar:
+            return False
+        try:
+            menus = _copy_attr(menubar, keys["AXChildren"])
+            if not menus:
+                return False
+            try:
+                menu_count = cf_lib.CFArrayGetCount(menus)
+                for i in range(menu_count):
+                    menu_bar_item = cf_lib.CFArrayGetValueAtIndex(menus, i)
+                    subs = _copy_attr(menu_bar_item, keys["AXChildren"])
+                    if not subs:
+                        continue
+                    try:
+                        if cf_lib.CFArrayGetCount(subs) == 0:
+                            continue
+                        submenu = cf_lib.CFArrayGetValueAtIndex(subs, 0)
+                        items = _copy_attr(submenu, keys["AXChildren"])
+                        if not items:
+                            continue
+                        try:
+                            item_count = cf_lib.CFArrayGetCount(items)
+                            for j in range(item_count):
+                                mi = cf_lib.CFArrayGetValueAtIndex(items, j)
+                                cmd_char_ref = _copy_attr(mi, keys["AXMenuItemCmdChar"])
+                                if not cmd_char_ref:
+                                    continue
+                                try:
+                                    cmd_char = _read_str(cmd_char_ref).upper()
+                                finally:
+                                    cf_lib.CFRelease(cmd_char_ref)
+                                if cmd_char != "V":
+                                    continue
+
+                                mod_ref = _copy_attr(mi, keys["AXMenuItemCmdModifiers"])
+                                mod_val = 0
+                                if mod_ref:
+                                    try:
+                                        parsed = _read_int(mod_ref)
+                                        if parsed is not None:
+                                            mod_val = parsed
+                                    finally:
+                                        cf_lib.CFRelease(mod_ref)
+                                if mod_val != 0:
+                                    continue
+
+                                en_ref = _copy_attr(mi, keys["AXEnabled"])
+                                if not en_ref:
+                                    continue
+                                try:
+                                    is_enabled = bool(cf_lib.CFBooleanGetValue(en_ref))
+                                finally:
+                                    cf_lib.CFRelease(en_ref)
+                                if not is_enabled:
+                                    continue
+
+                                err = as_lib.AXUIElementPerformAction(mi, keys["AXPress"])
+                                return err == 0
+                        finally:
+                            cf_lib.CFRelease(items)
+                    finally:
+                        cf_lib.CFRelease(subs)
+            finally:
+                cf_lib.CFRelease(menus)
+        finally:
+            cf_lib.CFRelease(menubar)
+    except Exception as e:
+        print(f"[Scriber] Accessibility menu paste fallback ({e})")
+    finally:
+        cf_lib.CFRelease(app_el)
+
+    return False
+
+
+def _paste_via_quartz_hid() -> None:
+    """
+    Post a complete 4-step hardware Cmd+V sequence (Command down -> V down -> V up -> Command up)
+    using an isolated private CGEventSource so residual physical flags (e.g. Fn) never contaminate Cmd+V.
+    """
+    src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStatePrivate)
+
+    cmd_down = Quartz.CGEventCreateKeyboardEvent(src, 55, True)
+    Quartz.CGEventSetFlags(cmd_down, Quartz.kCGEventFlagMaskCommand)
+    Quartz.CGEventPost(Quartz.kCGHIDEventTap, cmd_down)
+    time.sleep(0.012)
+
+    v_down = Quartz.CGEventCreateKeyboardEvent(src, 9, True)
+    Quartz.CGEventSetFlags(v_down, Quartz.kCGEventFlagMaskCommand)
+    Quartz.CGEventPost(Quartz.kCGHIDEventTap, v_down)
+    time.sleep(0.07)
+
+    v_up = Quartz.CGEventCreateKeyboardEvent(src, 9, False)
+    Quartz.CGEventSetFlags(v_up, Quartz.kCGEventFlagMaskCommand)
+    Quartz.CGEventPost(Quartz.kCGHIDEventTap, v_up)
+    time.sleep(0.012)
+
+    cmd_up = Quartz.CGEventCreateKeyboardEvent(src, 55, False)
+    Quartz.CGEventSetFlags(cmd_up, 0)
+    Quartz.CGEventPost(Quartz.kCGHIDEventTap, cmd_up)
+
+
 def paste_text(
     text: str,
     restore_previous: bool = True,
@@ -160,10 +389,12 @@ def paste_text(
     target_app: dict | None = None,
 ) -> bool:
     """
-    Copy text to clipboard, then simulate Cmd+V in the frontmost application.
+    Copy text to clipboard, then paste into the frontmost application.
+    Uses Tier 1 native Accessibility Edit->Paste menu invocation (immune to Chromium/Gemini
+    performKeyEquivalent races and modifier leaks), with automatic fallback to Tier 2
+    isolated 4-step Quartz HID Cmd+V keystroke delivery.
     If restore_previous is True, captures the prior clipboard (all types & data) and
-    restores it after restore_delay (default 5.0s) using an atomic changeCount guard so the user
-    can manually paste the transcription if needed before the prior clipboard is restored.
+    restores it after restore_delay (default 5.0s) using an atomic changeCount guard.
     """
     if not text or not text.strip():
         return False
@@ -174,37 +405,33 @@ def paste_text(
     if restore_previous:
         snapshot, prior_change_count = _capture_clipboard_snapshot()
 
-    # 1. Native AppKit + Quartz route (ultra-low latency ~1ms)
+    # 1. Native AppKit + Accessibility / Quartz route
     if HAS_NATIVE:
         try:
             pb = AppKit.NSPasteboard.generalPasteboard()
 
-            # Set new transcribed string
+            # Set new transcribed string and verify pasteboard write
             pb.clearContents()
-            pb.setString_forType_(text, AppKit.NSPasteboardTypeString)
+            ok = pb.setString_forType_(text, AppKit.NSPasteboardTypeString)
+            if ok is False:
+                time.sleep(0.01)
+                pb.clearContents()
+                pb.setString_forType_(text, AppKit.NSPasteboardTypeString)
             scriber_change_count = pb.changeCount()
 
             # If the frontmost app is not target_app, restore focus to target_app
             reactivated = _ensure_target_focus(target_app)
             if reactivated:
-                time.sleep(0.08)
+                time.sleep(0.10)
             else:
-                # 50ms pause for macOS pasteboard change notification to propagate across processes
-                time.sleep(0.05)
+                # 60ms pause for macOS pasteboard change notification to propagate across processes
+                time.sleep(0.06)
 
-            # Post native Cmd+V keyboard events to the system hardware event tap (kCGHIDEventTap).
-            # Use CombinedSessionState so synthesized modifier flags are recognized by WindowServer and Chromium event loops
-            src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateCombinedSessionState)
-            event_down = Quartz.CGEventCreateKeyboardEvent(src, 9, True)
-            Quartz.CGEventSetFlags(event_down, Quartz.CGEventGetFlags(event_down) | Quartz.kCGEventFlagMaskCommand)
-            Quartz.CGEventPost(Quartz.kCGHIDEventTap, event_down)
-
-            # 45ms hold time ensures target application event loops (Chromium, Electron, etc.) register the keypress
-            time.sleep(0.045)
-
-            event_up = Quartz.CGEventCreateKeyboardEvent(src, 9, False)
-            Quartz.CGEventSetFlags(event_up, Quartz.CGEventGetFlags(event_up) | Quartz.kCGEventFlagMaskCommand)
-            Quartz.CGEventPost(Quartz.kCGHIDEventTap, event_up)
+            # Tier 1: Direct native Edit -> Paste menu action (Cmd+V menu item) via Accessibility
+            target_pid = _resolve_target_pid(target_app)
+            if not _paste_via_accessibility(target_pid):
+                # Tier 2: Isolated 4-step Quartz HID Cmd+V keystroke
+                _paste_via_quartz_hid()
 
             # Background thread restores previous clipboard with atomic changeCount verification
             if restore_previous and snapshot is not None:
