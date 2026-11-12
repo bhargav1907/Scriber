@@ -6,14 +6,16 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, active foreground app resolution & 2-tier native macOS Paste delivery operational. All 64 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, resilient Bluetooth & device-switch audio stream recovery operational. All 66 unit tests passing.
 - **Recent Resolutions**:
-  - Investigated and permanently resolved intermittent paste drops in **Brave / Chromium on Gemini (`gemini.google.com`)**:
-    1. **Why Brave + Gemini Dropped Synthetic `Cmd+V`**: `paste_text` previously sent a bare 2-event `CGEvent` (`V` down/up via `CombinedSessionState`) without `Command` (`55`) `flagsChanged` events. In Chromium, `Cmd+V` goes through `performKeyEquivalent:` → async Mojo IPC to the heavy Angular/Quill Gemini renderer → `InputEventAck` → Cocoa menu paste; when the renderer took >45ms or modifier flags desynced, Chromium dropped the synthetic `Cmd+V` while manual `Cmd+V` (or `Edit → Paste`) succeeded.
-    2. **Tier 1 Direct Native `Edit → Paste` via Accessibility ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**: Added `_paste_via_accessibility()` using `ApplicationServices` (`AXUIElement`) to directly press the active app's native `Paste` menu item (`AXMenuItemCmdChar == 'V'`, `AXMenuItemCmdModifiers == 0`, `AXEnabled == True`). Invokes Chromium's native `paste:` directly, bypassing all keyboard/renderer IPC races and `Fn` key state.
-    3. **Tier 2 Hardened 4-Step Quartz HID `Cmd+V` Fallback**: When `Edit → Paste` is unavailable or unvalidated (e.g., Electron lazy menus, Terminal TUIs), `_paste_via_quartz_hid()` posts the full 4-step hardware sequence (`Cmd 55 down → V 9 down → V 9 up → Cmd 55 up`) using an isolated `kCGEventSourceStatePrivate` source and clean `kCGEventFlagMaskCommand` flags.
-    4. Updated [`tests/test_clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_clipboard.py) (all 64 unit tests passing).
-- **Next Step**: Awaiting user confirmation in Brave/Gemini. All 64 unit tests passing.
+  - Investigated and resolved audio cut-off under ceiling fan turbulence (ID 973) & stream invalidation:
+    1. **Root Cause Analysis**: Sample-level inspection of `last_recording.wav` revealed 3.9s of exact digital zeros `[0, 0, ...]` from 29.0s to 32.9s. When sitting under a ceiling fan, aerodynamic wind gusts striking AirPods Pro beamforming ports trigger macOS Voice Isolation's aggressive spectral squelch, muting soft trailing speech. Whisper MLX encountered trailing dead silence and hallucinated outro credits (`... Thank you.`).
+    2. **Trailing Zero-Padding Trimming ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**: Added bidirectional silence boundary trimming retaining 120ms pre-roll and 250ms post-roll, cutting trailing digital zeros before reaching Whisper.
+    3. **Fan Turbulence Rumble Filter ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**: Tuned 4th-order Butterworth high-pass filter from 80 Hz to 95 Hz to strip 50/60 Hz fan motor hum and wind buffeting below human vocal fundamentals.
+    4. **Trailing Outro Hallucination Defense ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**: Added `TRAILING_OUTRO_RE` regex pattern to strip trailing silence/outro hallucinations (e.g. `... Thank you.`, `Thanks for watching!`) when appended onto substantive speech (>4 words).
+    5. **AudioRecorder Lock Re-entrancy ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**: Hardened `_sd_lock` to `threading.RLock()` to eliminate re-entrant deadlocks during device refreshes and stream invalidation recovery.
+    6. Updated [`tests/test_audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_audio_recorder.py) and [`tests/test_transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_transcriber.py) (all 66 unit tests passing).
+- **Next Step**: Awaiting user test dictation under ceiling fan with macOS Mic Mode set to "Standard". All 66 unit tests passing.
 
 ---
 
@@ -66,3 +68,5 @@
 - [x] Eliminate false-positive silence discard on domain names ("google.com") and short words via targeted scraper regex and tuned frame VAD.
 - [x] Eliminate Chromium/Brave webview paste drops by prioritizing NSWorkspace foreground app detection and unifying event source state.
 - [x] Eliminate Brave/Gemini intermittent paste drops via Tier 1 native AXUIElement Edit->Paste + Tier 2 isolated 4-step Quartz HID Cmd+V.
+- [x] Eliminate ceiling fan air-turbulence audio cutoff via trailing zero-padding trimming, 95Hz HP filter, and trailing outro stripping.
+- [x] Harden AudioRecorder thread synchronization with re-entrant RLock against stream invalidation deadlocks.

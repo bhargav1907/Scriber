@@ -1,6 +1,6 @@
 import unittest
 import numpy as np
-from backend.transcriber import is_hallucination, has_repetition_loop
+from backend.transcriber import is_hallucination, has_repetition_loop, TRAILING_OUTRO_RE
 
 class TestTranscriber(unittest.TestCase):
     def test_domain_names_not_hallucinations(self):
@@ -98,6 +98,21 @@ class TestTranscriber(unittest.TestCase):
         self.assertGreaterEqual(active_speech_frames, 2)
         # 2+ active frames passes VAD check
         self.assertFalse(active_speech_frames < 2)
+
+    def test_trailing_outro_stripping(self):
+        """Whisper trailing outro hallucinations appended during trailing pauses must be cleanly stripped."""
+        cases = [
+            ("we'll add their revisions. Thank you.", "we'll add their revisions."),
+            ("we will add their revisions... Thank you.", "we will add their revisions"),
+            ("Please make sure to follow up next week. Thanks for watching!", "Please make sure to follow up next week."),
+            ("Like and subscribe to our channel", "Like and subscribe to our channel"), # Full short phrase unchanged
+        ]
+        for raw, expected in cases:
+            if len(raw.split()) > 4:
+                stripped = TRAILING_OUTRO_RE.sub("", raw).strip()
+            else:
+                stripped = raw
+            self.assertEqual(stripped, expected)
 
 if __name__ == "__main__":
     unittest.main()

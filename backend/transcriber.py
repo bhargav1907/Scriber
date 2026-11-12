@@ -60,6 +60,11 @@ HALLUCINATION_PATTERNS = [
     re.compile(r"(?i)^\s*vocabulary\s*[:.,]?\s*$"),
 ]
 
+# Pattern matching trailing outro hallucinations appended by Whisper onto real speech during trailing silence
+TRAILING_OUTRO_RE = re.compile(
+    r"(?i)(?:\s*(?:\.{2,}|…)?\s*(?:thank\s+you(?:\s+(?:very|so)\s+much)?|thanks(?:\s+for\s+watching)?|please\s+subscribe|like\s+and\s+subscribe)[.!]?\s*)$"
+)
+
 
 def has_repetition_loop(text: str, min_repeats: int = 3) -> bool:
     """
@@ -329,6 +334,13 @@ class Transcriber:
 
                     # Strip any single-word repetitive hallucination loops (e.g. "word, word, word...")
                     cleaned = re.sub(r"(\b\w+\b)(?:[,\s]+\1\b){2,}", r"\1", raw, flags=re.IGNORECASE).strip()
+
+                    # Strip trailing silence/outro hallucinations (e.g. "... Thank you.") appended onto multi-word speech
+                    if len(cleaned.split()) > 4:
+                        stripped_outro = TRAILING_OUTRO_RE.sub("", cleaned).strip()
+                        if stripped_outro:
+                            cleaned = stripped_outro
+
                     if is_hallucination(cleaned, custom_vocabulary):
                         if cleaned:
                             print(f"[Scriber] ⚠️ Discarded silence/noise hallucination: '{cleaned}'")

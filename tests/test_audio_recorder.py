@@ -139,5 +139,19 @@ class TestAudioRecorder(unittest.TestCase):
         
         rec.close()
 
+    def test_process_audio_trailing_zero_trimming(self):
+        """Ensures dead digital zeros at the end of recording are trimmed while retaining 250ms post-roll."""
+        rec = AudioRecorder(sample_rate=16000)
+        rec.active_sample_rate = 16000
+        # 16000 samples of active speech followed by 32000 samples (2s) of pure zeros
+        speech = np.full((16000, 1), 0.2, dtype=np.float32)
+        trailing_zeros = np.zeros((32000, 1), dtype=np.float32)
+        rec.audio_chunks = [speech, trailing_zeros]
+
+        audio_np, _ = rec._process_audio()
+        self.assertIsNotNone(audio_np)
+        # 16000 speech samples + 250ms (4000 samples) post-roll = 20000 samples
+        self.assertEqual(len(audio_np), 20000)
+
 if __name__ == "__main__":
     unittest.main()

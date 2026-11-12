@@ -161,7 +161,7 @@ class AudioRecorder:
     _last_devices_signature: tuple | None = None
     _last_ca_default: str | None = None
     _last_ca_count: int | None = None
-    _sd_lock = threading.Lock()
+    _sd_lock = threading.RLock()
 
     def __init__(self, sample_rate: int = 16000, channels: int = 1, device: int | str | None = None):
         self.sample_rate = sample_rate
@@ -533,6 +533,9 @@ class AudioRecorder:
 
     def _audio_callback(self, indata, frames, time_info, status):
         """Called by sounddevice for each audio block."""
+        if status:
+            print(f"[Scriber] ⚠️ PortAudio stream status: {status}")
+
         # Detect active acoustic data from hardware to unblock cold-start synchronization
         max_val = float(np.max(np.abs(indata)))
         if max_val > 1e-5:
@@ -577,22 +580,30 @@ class AudioRecorder:
                     audio,
                 ).astype(np.float32)
 
-        # 2. Trim initial digital zero padding (from Bluetooth SCO link startup or pre-buffer)
-        # Retain a generous 120ms pre-roll before first acoustic onset so no initial consonant or vowel is clipped
+        # 2. Trim initial and trailing digital zero padding (from Bluetooth squelch / noise-gate drops / trailing pauses)
+        # Retain generous 120ms pre-roll and 250ms post-roll so speech boundaries are never clipped
         nonzero_indices = np.where(np.abs(audio) > 0.003)[0]
-        if len(nonzero_indices) > 0 and nonzero_indices[0] > 0:
-            pre_roll_samples = int(0.12 * self.sample_rate)  # 120ms pre-roll
-            trim_start = max(0, nonzero_indices[0] - pre_roll_samples)
-            if trim_start > 0:
-                audio = audio[trim_start:]
+        if len(nonzero_indices) > 0:
+            if nonzero_indices[0] > 0:
+                pre_roll_samples = int(0.12 * self.sample_rate)  # 120ms pre-roll
+                trim_start = max(0, nonzero_indices[0] - pre_roll_samples)
+                if trim_start > 0:
+                    audio = audio[trim_start:]
+                    nonzero_indices = np.where(np.abs(audio) > 0.003)[0]
+
+            if len(nonzero_indices) > 0 and nonzero_indices[-1] < len(audio) - 1:
+                post_roll_samples = int(0.25 * self.sample_rate)  # 250ms post-roll
+                trim_end = min(len(audio), nonzero_indices[-1] + post_roll_samples + 1)
+                if trim_end < len(audio):
+                    audio = audio[:trim_end]
 
         # 2. DC Offset Removal (zero-center the waveform)
         audio = audio - np.mean(audio)
 
-        # 3. High-Pass Filter (> 80 Hz) to eliminate desk thumps, mic pops, and low-frequency rumble
+        # 3. High-Pass Filter (> 95 Hz) to eliminate fan hum, wind turbulence buffeting, and low-frequency rumble
         try:
             from scipy import signal
-            sos = signal.butter(4, 80, "hp", fs=self.sample_rate, output="sos")
+            sos = signal.butter(4, 95, "hp", fs=self.sample_rate, output="sos")
             audio = signal.sosfilt(sos, audio).astype(np.float32)
         except Exception as e:
             print(f"[Scriber] High-pass filter warning: {e}")
