@@ -8,14 +8,13 @@
 ## 📌 Current Focus & Active Task
 - **Current System Status**: Core Scriber pipeline, liquid glass UI, resilient Bluetooth & device-switch audio stream recovery operational. All 66 unit tests passing.
 - **Recent Resolutions**:
-  - Investigated and resolved audio cut-off under ceiling fan turbulence (ID 973) & stream invalidation:
-    1. **Root Cause Analysis**: Sample-level inspection of `last_recording.wav` revealed 3.9s of exact digital zeros `[0, 0, ...]` from 29.0s to 32.9s. When sitting under a ceiling fan, aerodynamic wind gusts striking AirPods Pro beamforming ports trigger macOS Voice Isolation's aggressive spectral squelch, muting soft trailing speech. Whisper MLX encountered trailing dead silence and hallucinated outro credits (`... Thank you.`).
-    2. **Trailing Zero-Padding Trimming ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**: Added bidirectional silence boundary trimming retaining 120ms pre-roll and 250ms post-roll, cutting trailing digital zeros before reaching Whisper.
-    3. **Fan Turbulence Rumble Filter ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**: Tuned 4th-order Butterworth high-pass filter from 80 Hz to 95 Hz to strip 50/60 Hz fan motor hum and wind buffeting below human vocal fundamentals.
-    4. **Trailing Outro Hallucination Defense ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**: Added `TRAILING_OUTRO_RE` regex pattern to strip trailing silence/outro hallucinations (e.g. `... Thank you.`, `Thanks for watching!`) when appended onto substantive speech (>4 words).
-    5. **AudioRecorder Lock Re-entrancy ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**: Hardened `_sd_lock` to `threading.RLock()` to eliminate re-entrant deadlocks during device refreshes and stream invalidation recovery.
-    6. Updated [`tests/test_audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_audio_recorder.py) and [`tests/test_transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/tests/test_transcriber.py) (all 66 unit tests passing).
-- **Next Step**: Awaiting user test dictation under ceiling fan with macOS Mic Mode set to "Standard". All 66 unit tests passing.
+  - Investigated and resolved false-positive silence/noise hallucination discard on natural speech with stammers/hesitations:
+    1. **Root Cause Analysis**: The user dictated a 65-word instruction containing a natural hesitation: `"...give me that normal yes or no question that that that option right..."`. `has_repetition_loop` previously flagged any 3-repeat of a single word (`k=1, min_repeats=3`), which caused `is_hallucination()` to discard the entire 65-word authentic utterance as a "silence/noise hallucination" and broadcast `"No speech detected"`.
+    2. **Hardened N-Gram Repetition Detection ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**: Updated `has_repetition_loop` so single-word stammers in longer sentences are preserved; true runaway hallucination loops require either dominating the utterance (>= 40% of words) or extreme repetition (single word >= 6 times, multi-word >= 4 times).
+    3. **Order of Operations**: Moved single-word repetition regex compression (`that that that` -> `that`) and outro stripping *ahead* of `is_hallucination`, ensuring speech is cleaned before hallucination checks.
+    4. **Restored Transcription in History**: Recovered the user's complete spoken text and persisted it as ID 981 in [`~/.scriber/scriber.db`](file:///Users/bhargavsinguluri/.scriber/scriber.db).
+    5. **User Directive Acknowledged**: When proposing any deletion, explicitly state what is being deleted and the technical justification before asking or proceeding.
+- **Next Step**: Awaiting user confirmation. All 66 unit tests passing.
 
 ---
 
@@ -70,3 +69,4 @@
 - [x] Eliminate Brave/Gemini intermittent paste drops via Tier 1 native AXUIElement Edit->Paste + Tier 2 isolated 4-step Quartz HID Cmd+V.
 - [x] Eliminate ceiling fan air-turbulence audio cutoff via trailing zero-padding trimming, 95Hz HP filter, and trailing outro stripping.
 - [x] Harden AudioRecorder thread synchronization with re-entrant RLock against stream invalidation deadlocks.
+- [x] Eliminate false-positive repetition loop discard on natural stammers ("that that that") and hesitations.

@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch, MagicMock
 import numpy as np
 from backend.audio_recorder import AudioRecorder
 
@@ -77,7 +78,8 @@ class TestAudioRecorder(unittest.TestCase):
         self.assertEqual(sys.stdout.fileno(), orig_out)
         self.assertEqual(sys.stderr.fileno(), orig_err)
 
-    def test_process_audio_zero_trimming(self):
+    @patch("backend.audio_recorder.threading.Thread")
+    def test_process_audio_zero_trimming(self, mock_thread):
         rec = AudioRecorder(sample_rate=16000)
         rec.active_sample_rate = 16000
         # 8000 samples of pure zeros (0.5s) followed by audio signal starting immediately > 0.003
@@ -139,7 +141,8 @@ class TestAudioRecorder(unittest.TestCase):
         
         rec.close()
 
-    def test_process_audio_trailing_zero_trimming(self):
+    @patch("backend.audio_recorder.threading.Thread")
+    def test_process_audio_trailing_zero_trimming(self, mock_thread):
         """Ensures dead digital zeros at the end of recording are trimmed while retaining 250ms post-roll."""
         rec = AudioRecorder(sample_rate=16000)
         rec.active_sample_rate = 16000

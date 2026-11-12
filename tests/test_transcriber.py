@@ -64,14 +64,31 @@ class TestTranscriber(unittest.TestCase):
             )
 
     def test_repetition_loop_detection(self):
-        """Autoregressive repetition loops must be caught."""
-        loop = "thank you thank you thank you thank you"
-        self.assertTrue(has_repetition_loop(loop))
-        self.assertTrue(is_hallucination(loop))
+        """Autoregressive repetition loops must be caught while genuine stammers/speech are preserved."""
+        # True runaway hallucination loops
+        hallucination_loops = [
+            "thank you thank you thank you thank you",
+            "thank you thank you thank you",
+            "you you you you you",
+            "Please subscribe. Please subscribe. Please subscribe.",
+            "I am sorry. I am sorry. I am sorry.",
+        ]
+        for loop in hallucination_loops:
+            self.assertTrue(has_repetition_loop(loop), f"Expected loop detection for '{loop}'")
+            self.assertTrue(is_hallucination(loop), f"Expected hallucination flag for '{loop}'")
 
-        normal = "I would like to thank you for your help today"
-        self.assertFalse(has_repetition_loop(normal))
-        self.assertFalse(is_hallucination(normal))
+        # Authentic speech with stammers/hesitations (must NEVER be discarded)
+        authentic_speech = [
+            "I would like to thank you for your help today",
+            "from now on tell me whenever you have to delete something like why you are also deleting it you know you will give me that normal yes or no question that that that option right so like whenever you have to take my opinion for that my input for that also give me like what you're deleting and why you're deleting it",
+            "I said that that that option is good",
+            "No no no that is not right",
+            "Wait wait wait let me think about it",
+            "She was very very very happy with the result",
+        ]
+        for text in authentic_speech:
+            self.assertFalse(has_repetition_loop(text), f"Repetition loop false positive on '{text}'")
+            self.assertFalse(is_hallucination(text), f"Hallucination false positive on '{text}'")
 
     def test_vad_allows_short_words_and_rejects_single_clicks(self):
         """VAD must permit short spoken words (>= 2 frames) and reject single impulse clicks (1 frame)."""

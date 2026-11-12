@@ -66,19 +66,26 @@ TRAILING_OUTRO_RE = re.compile(
 )
 
 
-def has_repetition_loop(text: str, min_repeats: int = 3) -> bool:
+def has_repetition_loop(text: str) -> bool:
     """
     Robust token-based n-gram repetition detector:
-    Detects if any phrase of 1 to 7 words repeats 3 or more times consecutively,
-    regardless of punctuation or whitespace variations.
+    Detects if an utterance is trapped in a runaway autoregressive repetition loop.
+    A true hallucination loop either:
+    1. Consists predominantly (>= 40% of words) of consecutive repetitions of a phrase, OR
+    2. Has a phrase repeating to an extreme count (single word >= 6 times, multi-word >= 4 times, or span >= 10 words).
+
+    Natural stammers, emphasis, or hesitations (e.g. "that that that", "no no no", "very very very")
+    in a larger substantive sentence are NOT hallucination loops.
     """
     if not text or not text.strip():
         return False
     tokens = [w.lower().strip() for w in re.split(r'[^\w]+', text) if w.strip()]
     n = len(tokens)
-    if n < min_repeats:
+    if n < 3:
         return False
+
     for k in range(1, 8):  # phrase lengths 1 through 7 words
+        min_repeats = 5 if k == 1 else 3
         for i in range(n - k * min_repeats + 1):
             target = tokens[i:i+k]
             repeats = 1
@@ -87,7 +94,10 @@ def has_repetition_loop(text: str, min_repeats: int = 3) -> bool:
                 repeats += 1
                 idx += k
                 if repeats >= min_repeats:
-                    return True
+                    span_words = k * repeats
+                    # Repetition dominates utterance (>= 40% of words) or has repeated extensively:
+                    if span_words / n >= 0.4 or (k == 1 and repeats >= 6) or (k >= 2 and repeats >= 4) or span_words >= 10:
+                        return True
     return False
 
 
@@ -326,21 +336,16 @@ class Transcriber:
                         except Exception as e_retry:
                             print(f"[Scriber] Recovery re-decode warning: {e_retry}")
 
-                    # Comprehensive anti-hallucination check
-                    if is_hallucination(raw, custom_vocabulary):
-                        if raw:
-                            print(f"[Scriber] ⚠️ Discarded silence/noise hallucination: '{raw}'")
-                        return ""
-
-                    # Strip any single-word repetitive hallucination loops (e.g. "word, word, word...")
+                    # 1. Strip any single-word repetitive stammers (e.g. "that that that" -> "that")
                     cleaned = re.sub(r"(\b\w+\b)(?:[,\s]+\1\b){2,}", r"\1", raw, flags=re.IGNORECASE).strip()
 
-                    # Strip trailing silence/outro hallucinations (e.g. "... Thank you.") appended onto multi-word speech
+                    # 2. Strip trailing silence/outro hallucinations (e.g. "... Thank you.") appended onto multi-word speech
                     if len(cleaned.split()) > 4:
                         stripped_outro = TRAILING_OUTRO_RE.sub("", cleaned).strip()
                         if stripped_outro:
                             cleaned = stripped_outro
 
+                    # 3. Comprehensive anti-hallucination check
                     if is_hallucination(cleaned, custom_vocabulary):
                         if cleaned:
                             print(f"[Scriber] ⚠️ Discarded silence/noise hallucination: '{cleaned}'")
@@ -384,9 +389,11 @@ class Transcriber:
                     raw = raw[11:].strip()
                 elif raw.lower().startswith("vocabulary,"):
                     raw = raw[11:].strip()
-                if is_hallucination(raw, custom_vocabulary):
-                    return ""
                 cleaned = re.sub(r"(\b\w+\b)(?:[,\s]+\1\b){2,}", r"\1", raw, flags=re.IGNORECASE).strip()
+                if len(cleaned.split()) > 4:
+                    stripped_outro = TRAILING_OUTRO_RE.sub("", cleaned).strip()
+                    if stripped_outro:
+                        cleaned = stripped_outro
                 if is_hallucination(cleaned, custom_vocabulary):
                     return ""
                 return cleaned
