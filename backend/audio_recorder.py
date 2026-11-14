@@ -184,25 +184,49 @@ class AudioRecorder:
             self.device = device
             print(f"[Scriber] Audio input device set to: {device if device is not None else 'System Default'}")
 
+    @staticmethod
+    def _teardown_stream_async(stream_obj) -> None:
+        """Teardown a PortAudio stream safely in a detached daemon thread without blocking caller or holding locks.
+        Prevents PortAudio FinishStoppingStream vs CoreAudio com.apple.audio.IOThread.client mutual mutex deadlock.
+        """
+        if not stream_obj:
+            return
+
+        def _worker():
+            try:
+                if getattr(stream_obj, "active", False):
+                    stream_obj.stop()
+            except Exception:
+                pass
+            try:
+                stream_obj.abort()
+            except Exception:
+                pass
+            try:
+                stream_obj.close()
+            except Exception:
+                pass
+
+        threading.Thread(target=_worker, daemon=True).start()
+
     def close(self) -> None:
-        """Cleanly close any active or warm standby stream (called on device switch or shutdown)."""
+        """Cleanly close any active or warm standby stream (called on device switch or shutdown).
+        State fields are cleared immediately under lock; stream teardown runs detached in a daemon thread.
+        """
+        old_stream = None
         with self._sd_lock:
             if self._idle_timer:
                 self._idle_timer.cancel()
                 self._idle_timer = None
             if self.stream:
-                try:
-                    self.stream.abort()
-                except Exception:
-                    pass
-                try:
-                    self.stream.close()
-                except Exception:
-                    pass
+                old_stream = self.stream
                 self.stream = None
             self.active_device_id = None
             self.recording = False
             AudioRecorder._is_any_recording = False
+
+        if old_stream:
+            AudioRecorder._teardown_stream_async(old_stream)
 
     @classmethod
     def refresh_devices(cls) -> None:
@@ -359,6 +383,7 @@ class AudioRecorder:
 
             # ⚡ 1. Safely check if an active warm standby stream already exists on this exact device
             is_warm_active = False
+            stale_stream = None
             if self.stream is not None:
                 try:
                     is_warm_active = bool(self.stream.active)
@@ -366,14 +391,7 @@ class AudioRecorder:
                     # Stream pointer was invalidated by CoreAudio (e.g. Bluetooth connection/disconnection or sleep/wake)
                     print(f"[Scriber] ⚠️ Warm stream invalidated by audio device change ({e}), discarding.")
                     is_warm_active = False
-                    try:
-                        self.stream.abort()
-                    except Exception:
-                        pass
-                    try:
-                        self.stream.close()
-                    except Exception:
-                        pass
+                    stale_stream = self.stream
                     self.stream = None
                     self.active_device_id = None
 
@@ -385,21 +403,14 @@ class AudioRecorder:
                 print(f"[Scriber] ⚡ Reusing warm audio stream on: '{device_label}' (0ms startup latency)")
                 return True
 
-            # If an old stream is active on a different device or closed, close it asynchronously
+            # If an old stream is active on a different device or closed, teardown asynchronously
             if self.stream:
-                old_stream = self.stream
+                stale_stream = self.stream
                 self.stream = None
                 self.active_device_id = None
-                def _close_old(s):
-                    try:
-                        s.abort()
-                    except Exception:
-                        pass
-                    try:
-                        s.close()
-                    except Exception:
-                        pass
-                threading.Thread(target=_close_old, args=(old_stream,), daemon=True).start()
+
+            if stale_stream:
+                AudioRecorder._teardown_stream_async(stale_stream)
 
             self.audio_chunks = []
             self.start_time = time.time()
@@ -475,15 +486,15 @@ class AudioRecorder:
                 AudioRecorder._is_any_recording = False
                 return False
 
-            # 🛡️ 2. Acoustic Hardware Synchronization:
-            # External Bluetooth devices (AirPods, Bose, etc.) negotiate SCO audio links over 500-900ms.
-            # Wait until CoreAudio delivers the first non-zero audio chunk before confirming start,
-            # ensuring UI state and start chime align with physical audio capture.
-            # Any audio frames arriving during this synchronization are safely accumulated in self.audio_chunks!
-            self._first_audio_event.wait(timeout=0.85)
+        # 🛡️ 2. Acoustic Hardware Synchronization (performed outside lock to prevent blocking event loop):
+        # External Bluetooth devices (AirPods, Bose, etc.) negotiate SCO audio links over 500-900ms.
+        # Wait until CoreAudio delivers the first non-zero audio chunk before confirming start,
+        # ensuring UI state and start chime align with physical audio capture.
+        # Any audio frames arriving during this synchronization are safely accumulated in self.audio_chunks!
+        self._first_audio_event.wait(timeout=0.85)
 
-            self.start_time = time.time()
-            return True
+        self.start_time = time.time()
+        return True
 
     def stop(self) -> tuple[np.ndarray | None, float, str | None]:
         """Stop recording. Returns (audio_np, duration_seconds, filepath)."""
@@ -502,21 +513,14 @@ class AudioRecorder:
                 self._idle_timer.cancel()
 
             def _standby_timeout():
+                to_close = None
                 with self._sd_lock:
                     if not self.recording and self.stream:
-                        s = self.stream
+                        to_close = self.stream
                         self.stream = None
                         self.active_device_id = None
-                        def _close_s(stream_obj):
-                            try:
-                                stream_obj.abort()
-                            except Exception:
-                                pass
-                            try:
-                                stream_obj.close()
-                            except Exception:
-                                pass
-                        threading.Thread(target=_close_s, args=(s,), daemon=True).start()
+                if to_close:
+                    AudioRecorder._teardown_stream_async(to_close)
 
             self._idle_timer = threading.Timer(25.0, _standby_timeout)
             self._idle_timer.daemon = True

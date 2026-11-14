@@ -21,6 +21,7 @@
   - **class `AudioRecorder`**
     - `def __init__(self, sample_rate, channels, device)`
     - `def set_device(self, device)`
+    - `def _teardown_stream_async(stream_obj)`
     - `def close(self)`
     - `def refresh_devices(cls)`
     - `def get_input_devices(cls, force_refresh)`

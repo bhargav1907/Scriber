@@ -134,7 +134,11 @@ class TestAudioRecorder(unittest.TestCase):
 
             ok = rec.start()
             self.assertTrue(ok)
-            # Bad stream abort/close should have been called
+            # Wait for detached teardown daemon thread using condition polling
+            import time
+            deadline = time.time() + 1.0
+            while not bad_stream.abort.called and time.time() < deadline:
+                time.sleep(0.005)
             bad_stream.abort.assert_called()
             bad_stream.close.assert_called()
             self.assertTrue(rec.recording)

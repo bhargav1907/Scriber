@@ -358,11 +358,15 @@ async def lifespan(app: FastAPI):
             await asyncio.sleep(5.0)
             try:
                 if not state.is_recording and not state.is_processing:
-                    has_changed, devices_data = AudioRecorder.check_for_device_changes()
+                    def _check_devices():
+                        changed, data = AudioRecorder.check_for_device_changes()
+                        if changed:
+                            print(f"[Scriber] 🎧 Audio device configuration changed: Default is now '{data.get('default_name')}'")
+                            state.recorder.close()
+                        return changed, data
+
+                    has_changed, devices_data = await asyncio.to_thread(_check_devices)
                     if has_changed:
-                        print(f"[Scriber] 🎧 Audio device configuration changed: Default is now '{devices_data.get('default_name')}'")
-                        # Cleanly close any stale warm stream so the next recording immediately opens on the new device
-                        state.recorder.close()
                         await broadcast({
                             "type": "audio_devices_update",
                             "audio_devices": devices_data,

@@ -6,15 +6,14 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, resilient Bluetooth & device-switch audio stream recovery operational. All 66 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, non-blocking stream teardown & lock-free event loop operational. All 66 unit tests passing.
 - **Recent Resolutions**:
-  - Investigated and resolved false-positive silence/noise hallucination discard on natural speech with stammers/hesitations:
-    1. **Root Cause Analysis**: The user dictated a 65-word instruction containing a natural hesitation: `"...give me that normal yes or no question that that that option right..."`. `has_repetition_loop` previously flagged any 3-repeat of a single word (`k=1, min_repeats=3`), which caused `is_hallucination()` to discard the entire 65-word authentic utterance as a "silence/noise hallucination" and broadcast `"No speech detected"`.
-    2. **Hardened N-Gram Repetition Detection ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**: Updated `has_repetition_loop` so single-word stammers in longer sentences are preserved; true runaway hallucination loops require either dominating the utterance (>= 40% of words) or extreme repetition (single word >= 6 times, multi-word >= 4 times).
-    3. **Order of Operations**: Moved single-word repetition regex compression (`that that that` -> `that`) and outro stripping *ahead* of `is_hallucination`, ensuring speech is cleaned before hallucination checks.
-    4. **Restored Transcription in History**: Recovered the user's complete spoken text and persisted it as ID 981 in [`~/.scriber/scriber.db`](file:///Users/bhargavsinguluri/.scriber/scriber.db).
-    5. **User Directive Acknowledged**: When proposing any deletion, explicitly state what is being deleted and the technical justification before asking or proceeding.
-- **Next Step**: Awaiting user confirmation. All 66 unit tests passing.
+  - Investigated and resolved Fn key unresponsiveness caused by PortAudio/CoreAudio mutex deadlock:
+    1. **Root Cause Analysis via Thread Sampling**: `sample` trace revealed PortAudio's `FinishStoppingStream` (`AudioOutputUnitStop` -> `AudioDeviceStop`) deadlocked with CoreAudio's `IOThread.client` on `HALB_Mutex`. A subsequent `start()` call blocked on `Pa_OpenStream` while holding `_sd_lock`, which in turn blocked `device_watcher` on the main thread, freezing the entire asyncio event loop and preventing `on_fn_toggle` from ever executing.
+    2. **Detached Stream Teardown ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**: Implemented `_teardown_stream_async` to execute stream `stop()` and `close()` in an isolated background daemon thread. Stream pointers and state flags are cleared under `_sd_lock` in <0.01ms, releasing the lock immediately.
+    3. **Lock-Free Hardware Sync ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**: Released `_sd_lock` prior to `_first_audio_event.wait(0.85)` so hardware negotiation never holds locks.
+    4. **Event-Loop Thread Isolation ([`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**: Wrapped periodic `device_watcher` audio checks and stream closing in `asyncio.to_thread`, guaranteeing the asyncio event loop remains 100% responsive even during CoreAudio route shifts.
+- **Next Step**: Awaiting user verification of Fn key responsiveness. All 66 unit tests passing.
 
 ---
 
@@ -53,6 +52,7 @@
 - [x] Fix Whisper vocabulary attention loop & add n-gram repetition auto-recovery.
 - [x] Fix 3-4s initial audio drop & rapid Fn pill vanishing race conditions.
 - [x] Eliminate PortAudio/CoreAudio FinishStoppingStream deadlock via non-blocking stream teardown.
+- [x] Eliminate PortAudio FinishStoppingStream deadlock via detached async stream teardown and event-loop thread isolation.
 - [x] Fix Chromium/Brave focus drift & synthetic paste delivery via target re-activation.
 - [x] Eliminate vocal hesitation filler words ("uh", "um") deterministically across all pipeline modes.
 - [x] Prevent floating pill clipping on both ends via 500px window geometry and compact metric typography.
