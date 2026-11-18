@@ -351,7 +351,7 @@ function renderVocabularyTags(vocabList) {
     tag.className = 'vocab-tag';
     tag.innerHTML = `
       <span>${escapeHtml(term)}</span>
-      <button class="vocab-tag-remove" data-index="${index}" title="Remove">✕</button>
+      <button class="vocab-tag-remove" data-index="${index}" title="Remove" aria-label="Remove">✕</button>
     `;
     tag.querySelector('.vocab-tag-remove').addEventListener('click', () => {
       removeVocabularyTerm(index);
@@ -363,17 +363,26 @@ function renderVocabularyTags(vocabList) {
 function addVocabularyTerm() {
   const val = inputNewVocab.value.trim();
   if (!val) return;
-  // Split multiple if comma separated
-  const terms = val.split(',').map(s => s.trim()).filter(Boolean);
+  // Split multiple if comma, semicolon, or newline separated
+  const terms = val.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+  if (terms.length === 0) return;
+
+  let addedCount = 0;
   terms.forEach(term => {
     if (!currentCustomVocabulary.includes(term)) {
       currentCustomVocabulary.push(term);
+      addedCount++;
     }
   });
+
   inputNewVocab.value = '';
-  renderVocabularyTags(currentCustomVocabulary);
-  sendConfigUpdate('custom_vocabulary', currentCustomVocabulary);
-  showToast('Vocabulary updated');
+  if (addedCount > 0) {
+    renderVocabularyTags(currentCustomVocabulary);
+    sendConfigUpdate('custom_vocabulary', currentCustomVocabulary);
+    showToast(`Added ${addedCount} vocabulary term${addedCount > 1 ? 's' : ''}`);
+  } else {
+    showToast('Term already in custom vocabulary');
+  }
 }
 
 function removeVocabularyTerm(index) {
@@ -398,18 +407,24 @@ function renderReplacements(replacements) {
 
   const entries = Object.entries(currentWordReplacements);
   if (entries.length === 0) {
-    replacementsList.innerHTML = '<span style="color: var(--text-muted); font-size: 12px; padding: 6px;">No replacements added yet.</span>';
+    replacementsList.innerHTML = '<span style="color: var(--text-muted); font-size: 12px; padding: 10px 16px;">No replacements added yet.</span>';
     return;
   }
 
   entries.forEach(([trigger, expansion]) => {
     const row = document.createElement('div');
-    row.className = 'replacement-item';
+    row.className = 'rep-item';
     row.innerHTML = `
-      <span class="rep-trigger">${escapeHtml(trigger)}</span>
-      <span class="rep-arrow">→</span>
-      <span class="rep-expansion">${escapeHtml(expansion)}</span>
-      <button class="rep-delete" title="Delete replacement">🗑</button>
+      <div class="rep-item-left">
+        <span class="rep-trigger">${escapeHtml(trigger)}</span>
+        <span class="rep-arrow">→</span>
+        <span class="rep-expansion">${escapeHtml(expansion)}</span>
+      </div>
+      <button class="rep-delete" title="Delete replacement" aria-label="Delete">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.5 4.5h11M5.5 4.5V3a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1.5M6 7.5v4.5M10 7.5v4.5M3.5 4.5l.7 8.5a1.5 1.5 0 0 0 1.5 1.4h4.6a1.5 1.5 0 0 0 1.5-1.4l.7-8.5"/>
+        </svg>
+      </button>
     `;
     row.querySelector('.rep-delete').addEventListener('click', () => {
       delete currentWordReplacements[trigger];
@@ -434,6 +449,12 @@ function addReplacement() {
 }
 
 btnAddRep.addEventListener('click', addReplacement);
+repTrigger.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    repExpansion.focus();
+  }
+});
 repExpansion.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
     e.preventDefault();

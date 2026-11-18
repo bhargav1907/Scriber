@@ -6,14 +6,18 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, non-blocking stream teardown & lock-free event loop operational. All 66 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, non-blocking stream teardown & lock-free event loop operational. Shorthand replacements & custom vocabulary UI polished. All 66 unit tests passing.
 - **Recent Resolutions**:
-  - Investigated and resolved Fn key unresponsiveness caused by PortAudio/CoreAudio mutex deadlock:
-    1. **Root Cause Analysis via Thread Sampling**: `sample` trace revealed PortAudio's `FinishStoppingStream` (`AudioOutputUnitStop` -> `AudioDeviceStop`) deadlocked with CoreAudio's `IOThread.client` on `HALB_Mutex`. A subsequent `start()` call blocked on `Pa_OpenStream` while holding `_sd_lock`, which in turn blocked `device_watcher` on the main thread, freezing the entire asyncio event loop and preventing `on_fn_toggle` from ever executing.
-    2. **Detached Stream Teardown ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**: Implemented `_teardown_stream_async` to execute stream `stop()` and `close()` in an isolated background daemon thread. Stream pointers and state flags are cleared under `_sd_lock` in <0.01ms, releasing the lock immediately.
-    3. **Lock-Free Hardware Sync ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**: Released `_sd_lock` prior to `_first_audio_event.wait(0.85)` so hardware negotiation never holds locks.
-    4. **Event-Loop Thread Isolation ([`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**: Wrapped periodic `device_watcher` audio checks and stream closing in `asyncio.to_thread`, guaranteeing the asyncio event loop remains 100% responsive even during CoreAudio route shifts.
-- **Next Step**: Awaiting user verification of Fn key responsiveness. All 66 unit tests passing.
+  - **Shorthand Replacements Card Layout Overhaul ([`src/renderer.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/renderer.js), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css))**:
+    - Fixed class mismatch (`replacement-item` -> `rep-item`) which previously left shorthand items unstyled and crammed in the lower-left corner.
+    - Added dedicated flex constraints to `.replacement-input-row` (`#repTrigger`: 130px, `#repExpansion`: flex 1) preventing button clipping.
+    - Replaced raw browser emoji button with macOS SF-style SVG trash icon button, flush-aligned to right edge with smooth red hover background.
+    - Added Enter-key navigation: pressing Enter in `#repTrigger` shifts focus to `#repExpansion`; pressing Enter in `#repExpansion` submits the replacement.
+  - **Custom Vocabulary UI Polish & Input Hardening ([`src/renderer.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/renderer.js), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css))**:
+    - Reset unstyled `<button class="vocab-tag-remove">` to transparent inline-flex, eliminating the default OS white rectangular button artifacts next to every tag.
+    - Added max-height (220px) with custom scrollbar to `.vocab-tags-container` preventing viewport overflow.
+    - Hardened `addVocabularyTerm` to split on commas, semicolons, and newlines (`[,;\n]+`) with duplicate detection and toast feedback.
+- **Next Step**: Awaiting user verification of updated settings dashboard. All 66 unit tests passing.
 
 ---
 
@@ -70,3 +74,4 @@
 - [x] Eliminate ceiling fan air-turbulence audio cutoff via trailing zero-padding trimming, 95Hz HP filter, and trailing outro stripping.
 - [x] Harden AudioRecorder thread synchronization with re-entrant RLock against stream invalidation deadlocks.
 - [x] Eliminate false-positive repetition loop discard on natural stammers ("that that that") and hesitations.
+- [x] Redesign Shorthand Replacements layout to full-width macOS Sequoia grouped inset rows and eliminate white button artifacts on custom vocabulary tags.

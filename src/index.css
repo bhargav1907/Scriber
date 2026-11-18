@@ -1030,9 +1030,24 @@ html, body {
   padding: 12px 16px;
 }
 
+.replacement-input-row #repTrigger {
+  flex: 0 0 130px;
+  width: 130px;
+}
+
+.replacement-input-row #repExpansion {
+  flex: 1;
+  min-width: 140px;
+}
+
+.replacement-input-row #btnAddRep {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .rep-arrow {
   color: var(--text-muted);
-  font-size: 14px;
+  font-size: 13px;
   flex-shrink: 0;
 }
 
@@ -1041,6 +1056,25 @@ html, body {
   flex-wrap: wrap;
   gap: 6px;
   padding: 0 16px 14px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.vocab-tags-container::-webkit-scrollbar {
+  width: 5px;
+}
+
+.vocab-tags-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.vocab-tags-container::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 3px;
+}
+
+.vocab-tags-container::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .vocab-tag {
@@ -1062,9 +1096,19 @@ html, body {
 }
 
 .vocab-tag-remove {
+  background: transparent;
+  border: none;
+  outline: none;
   cursor: pointer;
   color: var(--text-muted);
   font-size: 11px;
+  line-height: 1;
+  padding: 0;
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease;
 }
 
 .vocab-tag-remove:hover {
@@ -1074,6 +1118,7 @@ html, body {
 .replacements-list {
   display: flex;
   flex-direction: column;
+  width: 100%;
 }
 
 .rep-item {
@@ -1083,12 +1128,19 @@ html, body {
   padding: 10px 16px;
   border-top: 0.5px solid var(--border-subtle);
   font-size: 12.5px;
+  transition: background 0.15s ease;
+}
+
+.rep-item:hover {
+  background: rgba(255, 255, 255, 0.025);
 }
 
 .rep-item-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
 }
 
 .rep-trigger {
@@ -1096,13 +1148,37 @@ html, body {
   color: var(--accent);
   background: rgba(10, 132, 255, 0.12);
   border: 0.5px solid rgba(10, 132, 255, 0.22);
-  padding: 1px 7px;
+  padding: 1.5px 7px;
   border-radius: 4px;
   font-size: 11.5px;
+  font-weight: 500;
+  flex-shrink: 0;
 }
 
 .rep-expansion {
   color: var(--text-primary);
+  font-size: 12.5px;
+  word-break: break-word;
+}
+
+.rep-delete {
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 5px 6px;
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  flex-shrink: 0;
+}
+
+.rep-delete:hover {
+  color: #ff453a;
+  background: rgba(255, 69, 58, 0.12);
 }
 
 /* ── Toast Notifications (Liquid Glass Pill) ──────────────────────── */
