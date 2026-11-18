@@ -355,31 +355,40 @@ def _paste_via_accessibility(pid: int | None) -> bool:
     return False
 
 
-def _paste_via_quartz_hid() -> None:
+def _paste_via_quartz_hid() -> bool:
     """
     Post a complete 4-step hardware Cmd+V sequence (Command down -> V down -> V up -> Command up)
     using an isolated private CGEventSource so residual physical flags (e.g. Fn) never contaminate Cmd+V.
+    Returns True if successfully posted, False otherwise.
     """
-    src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStatePrivate)
+    if not HAS_NATIVE:
+        return False
 
-    cmd_down = Quartz.CGEventCreateKeyboardEvent(src, 55, True)
-    Quartz.CGEventSetFlags(cmd_down, Quartz.kCGEventFlagMaskCommand)
-    Quartz.CGEventPost(Quartz.kCGHIDEventTap, cmd_down)
-    time.sleep(0.012)
+    try:
+        src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStatePrivate)
 
-    v_down = Quartz.CGEventCreateKeyboardEvent(src, 9, True)
-    Quartz.CGEventSetFlags(v_down, Quartz.kCGEventFlagMaskCommand)
-    Quartz.CGEventPost(Quartz.kCGHIDEventTap, v_down)
-    time.sleep(0.07)
+        cmd_down = Quartz.CGEventCreateKeyboardEvent(src, 55, True)
+        Quartz.CGEventSetFlags(cmd_down, Quartz.kCGEventFlagMaskCommand)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, cmd_down)
+        time.sleep(0.012)
 
-    v_up = Quartz.CGEventCreateKeyboardEvent(src, 9, False)
-    Quartz.CGEventSetFlags(v_up, Quartz.kCGEventFlagMaskCommand)
-    Quartz.CGEventPost(Quartz.kCGHIDEventTap, v_up)
-    time.sleep(0.012)
+        v_down = Quartz.CGEventCreateKeyboardEvent(src, 9, True)
+        Quartz.CGEventSetFlags(v_down, Quartz.kCGEventFlagMaskCommand)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, v_down)
+        time.sleep(0.07)
 
-    cmd_up = Quartz.CGEventCreateKeyboardEvent(src, 55, False)
-    Quartz.CGEventSetFlags(cmd_up, 0)
-    Quartz.CGEventPost(Quartz.kCGHIDEventTap, cmd_up)
+        v_up = Quartz.CGEventCreateKeyboardEvent(src, 9, False)
+        Quartz.CGEventSetFlags(v_up, Quartz.kCGEventFlagMaskCommand)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, v_up)
+        time.sleep(0.012)
+
+        cmd_up = Quartz.CGEventCreateKeyboardEvent(src, 55, False)
+        Quartz.CGEventSetFlags(cmd_up, 0)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, cmd_up)
+        return True
+    except Exception as e:
+        print(f"[Scriber] Quartz paste error: {e}")
+        return False
 
 
 def paste_text(
@@ -427,11 +436,16 @@ def paste_text(
                 # 60ms pause for macOS pasteboard change notification to propagate across processes
                 time.sleep(0.06)
 
-            # Tier 1: Direct native Edit -> Paste menu action (Cmd+V menu item) via Accessibility
-            target_pid = _resolve_target_pid(target_app)
-            if not _paste_via_accessibility(target_pid):
-                # Tier 2: Isolated 4-step Quartz HID Cmd+V keystroke
-                _paste_via_quartz_hid()
+            # Primary: Universal 4-step hardware Quartz HID Cmd+V keystroke.
+            # Posts native Cmd+V directly to the system hardware event tap (kCGHIDEventTap) so
+            # WindowServer routes it to whichever element holds keyboard focus (including in-page
+            # floating popovers in Aside Browser, search tooltips, webviews, code editors, and terminals).
+            # Uses an isolated private event source to guarantee zero residual Fn or modifier flag pollution.
+            pasted = _paste_via_quartz_hid()
+            if not pasted:
+                # Fallback: Direct native Edit -> Paste menu action via Accessibility
+                target_pid = _resolve_target_pid(target_app)
+                _paste_via_accessibility(target_pid)
 
             # Background thread restores previous clipboard with atomic changeCount verification
             if restore_previous and snapshot is not None:

@@ -40,29 +40,18 @@ class TestClipboard(unittest.TestCase):
             current_clipboard = self.pb.stringForType_(AppKit.NSPasteboardTypeString)
             self.assertEqual(current_clipboard, test_string)
 
-    def test_accessibility_paste_skips_quartz_to_prevent_double_paste(self):
+    def test_quartz_primary_dispatches_4_step_cmd_v(self):
         """
-        Regression guard for double-paste:
-        When Tier 1 (_paste_via_accessibility) succeeds, Tier 2 Quartz keystrokes must NOT fire.
+        Universal hardware keystroke delivery:
+        paste_text dispatches the complete 4-step Cmd+V sequence (Cmd down -> V down -> V up -> Cmd up)
+        strictly to kCGHIDEventTap as primary, bypassing top-level menubar accessibility so in-page
+        floating popovers (e.g. Aside Browser selection text boxes) receive paste directly.
         """
-        test_string = "Accessibility Primary Route"
-        with patch("backend.clipboard._resolve_target_pid", return_value=835), \
-             patch("backend.clipboard._paste_via_accessibility", return_value=True) as mock_ax, \
+        test_string = "Universal Quartz Primary Guard"
+        with patch("backend.clipboard._paste_via_accessibility") as mock_ax, \
              patch("backend.clipboard.Quartz.CGEventPost") as mock_post:
-            result = paste_text(test_string, restore_previous=False, target_app={"pid": 835, "bundle_id": "com.brave.Browser"})
+            result = paste_text(test_string, restore_previous=False)
             self.assertTrue(result)
-            mock_ax.assert_called_once_with(835)
-            mock_post.assert_not_called()
-
-    def test_quartz_fallback_dispatches_4_step_cmd_v(self):
-        """
-        When Tier 1 (_paste_via_accessibility) is unavailable/disabled, Tier 2 posts the complete
-        4-step Cmd+V sequence (Cmd down -> V down -> V up -> Cmd up) strictly to kCGHIDEventTap.
-        """
-        test_string = "Regression Test Guard"
-        with patch("backend.clipboard._paste_via_accessibility", return_value=False), \
-             patch("backend.clipboard.Quartz.CGEventPost") as mock_post:
-            paste_text(test_string, restore_previous=False)
 
             # Exactly 4 event posts: Cmd down (55), V down (9), V up (9), Cmd up (55)
             self.assertEqual(mock_post.call_count, 4, f"Expected 4 CGEventPost calls, got {mock_post.call_count}")
@@ -71,6 +60,22 @@ class TestClipboard(unittest.TestCase):
                 tap_target = call_args[0][0]
                 self.assertEqual(tap_target, Quartz.kCGHIDEventTap,
                                  "CGEventPost must target kCGHIDEventTap to guarantee delivery across all apps")
+
+            # Accessibility fallback should NOT be called when Quartz succeeds
+            mock_ax.assert_not_called()
+
+    def test_accessibility_fallback_fires_when_quartz_fails(self):
+        """
+        When primary _paste_via_quartz_hid fails (returns False), paste_text invokes
+        _paste_via_accessibility as secondary fallback.
+        """
+        test_string = "Accessibility Fallback Route"
+        with patch("backend.clipboard._paste_via_quartz_hid", return_value=False), \
+             patch("backend.clipboard._resolve_target_pid", return_value=835), \
+             patch("backend.clipboard._paste_via_accessibility", return_value=True) as mock_ax:
+            result = paste_text(test_string, restore_previous=False, target_app={"pid": 835, "bundle_id": "com.brave.Browser"})
+            self.assertTrue(result)
+            mock_ax.assert_called_once_with(835)
 
     def test_empty_string_guard(self):
         """Ensures empty or whitespace-only strings are safely ignored without touching the clipboard."""

@@ -6,8 +6,13 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, non-blocking stream teardown & lock-free event loop operational. Shorthand replacements & custom vocabulary UI polished. All 66 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, universal 4-step Quartz HID hardware paste delivery operational. All 66 unit tests passing.
 - **Recent Resolutions**:
+  - **Universal Hardware Paste Architecture ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
+    - Investigated why paste was failing in Aside Browser's highlighted-text question popup while working in standard documents:
+      1. **Root Cause**: Commit `ee8c782` introduced `_paste_via_accessibility` as Tier 1. In Aside Browser (and apps with floating in-page tooltips), `_paste_via_accessibility` triggered `AXPress` on Aside's top-level `Edit -> Paste` menu item and returned `True`. However, the Cocoa menubar `paste:` action routes to the main window's web document, NOT the temporary in-page floating selection popover (which only listens to DOM `KeyboardEvent` `Cmd+V`). Because Tier 1 returned `True`, the real hardware `Cmd+V` was completely suppressed!
+      2. **Universal Hardware Keystroke as Primary**: Made `_paste_via_quartz_hid()` the universal primary paste route. Dispatches the isolated 4-step sequence (`Cmd 55 down → V 9 down → 70ms hold → V 9 up → Cmd 55 up`) strictly to `kCGHIDEventTap` using `kCGEventSourceStatePrivate` (zero `Fn` key or modifier pollution). WindowServer routes this hardware event directly to whichever control holds keyboard focus (Aside Browser floating text box, Gemini in Brave, VS Code, Terminal, etc.).
+      3. **Menubar Accessibility as Secondary Fallback**: Relegated `_paste_via_accessibility` to secondary fallback only if Quartz execution fails.
   - **Shorthand Replacements Card Layout Overhaul ([`src/renderer.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/renderer.js), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css))**:
     - Fixed class mismatch (`replacement-item` -> `rep-item`) which previously left shorthand items unstyled and crammed in the lower-left corner.
     - Added dedicated flex constraints to `.replacement-input-row` (`#repTrigger`: 130px, `#repExpansion`: flex 1) preventing button clipping.
@@ -17,7 +22,7 @@
     - Reset unstyled `<button class="vocab-tag-remove">` to transparent inline-flex, eliminating the default OS white rectangular button artifacts next to every tag.
     - Added max-height (220px) with custom scrollbar to `.vocab-tags-container` preventing viewport overflow.
     - Hardened `addVocabularyTerm` to split on commas, semicolons, and newlines (`[,;\n]+`) with duplicate detection and toast feedback.
-- **Next Step**: Awaiting user verification of updated settings dashboard. All 66 unit tests passing.
+- **Next Step**: Awaiting user verification in Aside Browser. All 66 unit tests passing.
 
 ---
 
@@ -25,10 +30,10 @@
 1. **Active Foreground Application Detection ([`backend/context_detector.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/context_detector.py))**:
    - `NSWorkspace.sharedWorkspace().frontmostApplication()` is the authoritative source of truth for the active focused application.
    - WindowServer layer-0 inspection via `CGWindowListCopyWindowInfo` is utilized strictly as a fallback when Scriber itself (Electron/HUD) is frontmost, preventing background windows (Stage Manager, Aside, Notes) from hijacking `target_app`.
-2. **Two-Tier Native Paste & Clipboard Restoration ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
+2. **Universal Hardware Keystroke Paste & Clipboard Restoration ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
    - Captures full `NSPasteboard` snapshot before writing transcription, verifies write, ensures `target_app` focus via `_ensure_target_focus`, and restores prior clipboard after `restore_delay` (5.0s) guarded by atomic `pb.changeCount()`.
-   - **Tier 1**: Invokes `AXUIElementPerformAction(kAXPressAction)` on the frontmost app's active `Cmd+V` menu item (`AXMenuItemCmdChar == 'V'`, `AXMenuItemCmdModifiers == 0`) with a 0.3s messaging timeout and clean `CFRelease`.
-   - **Tier 2**: Falls back to an isolated `kCGEventSourceStatePrivate` 4-step `kCGHIDEventTap` sequence (`55` down → `9` down → `9` up → `55` up) with explicit `kCGEventFlagMaskCommand` flags (never `CombinedSessionState` or OR'd residual `Fn` flags).
+   - **Primary**: Dispatches an isolated `kCGEventSourceStatePrivate` 4-step `kCGHIDEventTap` sequence (`55` down → `9` down → `70ms hold` → `9` up → `55` up) with explicit `kCGEventFlagMaskCommand` flags (zero `Fn` key or modifier leakage). Delivers hardware-level `Cmd+V` directly to whatever sub-element holds keyboard focus (in-page floating selection popovers, chat boxes, rich-text editors, IDEs, terminals).
+   - **Secondary Fallback**: If Quartz execution fails, falls back to `AXUIElementPerformAction(kAXPressAction)` on the frontmost app's active `Cmd+V` menu item (`AXMenuItemCmdChar == 'V'`, `AXMenuItemCmdModifiers == 0`).
 2. **Alternative Speech Engine Options ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
    - Supports MLX Large-v3-Turbo (default Metal GPU), `distil-large-v3`, and lightweight CPU Cactus Whistle.
 3. **CoreAudio Real-Time Input Resolution ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**:
@@ -75,3 +80,4 @@
 - [x] Harden AudioRecorder thread synchronization with re-entrant RLock against stream invalidation deadlocks.
 - [x] Eliminate false-positive repetition loop discard on natural stammers ("that that that") and hesitations.
 - [x] Redesign Shorthand Replacements layout to full-width macOS Sequoia grouped inset rows and eliminate white button artifacts on custom vocabulary tags.
+- [x] Eliminate Aside Browser & floating selection popover paste drop by elevating isolated 4-step Quartz HID Cmd+V to universal primary delivery.
