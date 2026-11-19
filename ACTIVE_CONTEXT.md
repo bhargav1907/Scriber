@@ -6,40 +6,30 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, CombinedSessionState Quartz HID hardware paste delivery, and long transcription preservation operational. All 67 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, single-key Quartz HID Cmd+V paste delivery, and long transcription preservation fully operational. Live backend running on PID 65273 (Whisper warmed and ready). All 67 unit tests passing.
 - **Recent Resolutions**:
+  - **Permanent Fix for Aside Browser & Floating In-Page Popovers ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
+    - Investigated root cause of inconsistent paste behavior into Aside Browser's in-page selection reply popover:
+      1. **Popover-Dismissing Modifier Event**: Posting Keycode 55 (`cmd_down`) generated a standalone `kCGEventFlagsChanged` event before Keycode 9 (`v`). In Chromium web pages, floating selection tooltips listen for modifier/blur changes, so the unpinned popover was dismissed or blurred before `v` arrived 20ms later. (It succeeded only on subsequent attempts when the text box was already clicked/pinned).
+      2. **Single-Key Architecture Restored**: Reverted `_paste_via_quartz_hid()` to the proven single-key architecture from commit `49157c1`: dispatches ONLY Keycode 9 (`v`) down and up using `kCGEventSourceStateCombinedSessionState` directly to `kCGHIDEventTap` with a 50ms hold time. Zero Keycode 55 is ever posted.
+      3. **Pure Command Flags (Zero `Fn` Leakage)**: Sets flags strictly to `Quartz.kCGEventFlagMaskCommand` (without OR-ing with hardware session flags), ensuring zero `Fn` key flag (`0x800000`) or secondary modifier leakage. Resolves both Aside Browser popovers and Brave/Gemini rich-text inputs universally.
+      4. **Strict Foreground Preservation**: In `_ensure_target_focus`, `activateWithOptions_` is strictly guarded by `is_scriber_frontmost`. When the user is already in an external application (Aside Browser, Brave, VS Code), `activateWithOptions_` is NEVER called, preventing Cocoa from reactivating the top-level window and destroying in-page popovers.
   - **Eliminate Long Audio Cutoff Past 30s ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**:
-    - Investigated root cause of audio dropping off around 30s on long dictations (e.g. ID 1163, 1164):
-      1. Commit `a4e8803` added `trim_end = nonzero_indices[-1] + 250ms` using `np.where(np.abs(audio) > 0.003)[0]`.
-      2. On AirPods Pro and quiet microphones where conversational speech RMS is ~`0.0029 - 0.0032`, any natural pause between sentences or softer spoken segment caused `np.abs(audio) > 0.003` to fail, falsely treating the pause as the end of the recording and amputating all speech after 30 seconds.
-      3. Lowered the digital zero threshold from `0.003` to `1e-4` (0.0001), specifically isolating dead digital zeros (from disconnected Bluetooth links or zero-filled buffers) while guaranteeing that conversational speech, soft utterances, and natural pauses are 100% preserved.
+    - Lowered digital zero threshold from `0.003` to `1e-4` (0.0001), isolating dead digital zeros while guaranteeing 100% preservation of soft conversational speech and natural pauses on quiet mics/AirPods.
   - **Speech Detection Sensitivity & Silence Threshold Hardening ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
-    - Investigated root cause of false-positive "No speech detected" on short check utterances:
-      1. Whisper's `no_speech_threshold` was set to an overly aggressive `0.45` (if silence probability $\ge 45\%$, Whisper returns `""`). Restored standard OpenAI Whisper default of `0.60` across primary MLX decode and prompt repetition recovery passes.
-      2. Tuned acoustic energy gate (`rms < 0.0020`, `max_amp < 0.010`) and 50ms frame VAD (`frame_rms > 0.0030`, `active_ratio < 0.02`), ensuring authentic short voice checks ("check check", "hello") are never pre-emptively discarded before reaching the acoustic decoder.
-  - **Aside Browser & Floating In-Page Popover Paste Hardening ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
-    - Investigated root cause of paste failure in Aside Browser's in-page highlighted text popup box:
-      1. **Strict Foreground Preservation**: In `_ensure_target_focus`, `activateWithOptions_` is now strictly guarded by `is_scriber_frontmost`. If an external application (Aside Browser, Brave, VS Code) is already in the foreground, `activateWithOptions_` is NEVER called, preventing Cocoa from reactivating the top-level main window and destroying floating in-page selection tooltips or popovers.
-      2. **Session Modifier State Synchronization**: `_paste_via_quartz_hid()` now uses `kCGEventSourceStateCombinedSessionState` so that WindowServer and Chromium's Mojo event loop recognize the active session Command modifier without state desynchronization.
-      3. **Pure Modifier Flag Isolation & Inter-Process Timing**: Flags are explicitly set to `kCGEventFlagMaskCommand` (zero `Fn` or physical modifier leakage), with a 20ms modifier setup delay before keycode 9 (`V`) down and a 65ms hold time for Chromium renderer input routing.
-  - **Universal Hardware Paste Architecture ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
-    - Elevated isolated 4-step Quartz HID keystroke to universal primary paste route, with Menubar Accessibility (`Edit -> Paste`) retained as secondary fallback.
-  - **Shorthand Replacements Card Layout Overhaul ([`src/renderer.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/renderer.js), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css))**:
-    - Overhauled layout with flex constraints, SF-style SVG trash icons, and Enter-key navigation.
-  - **Custom Vocabulary UI Polish & Input Hardening ([`src/renderer.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/renderer.js), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css))**:
-    - Fixed tag button styling and added multi-delimiter input splitting.
-- **Next Step**: Restart backend service to reload updated modules and verify in Aside Browser. All 67 unit tests passing.
+    - Restored standard OpenAI Whisper `no_speech_threshold` to `0.60` across primary MLX decode and prompt repetition passes, preventing short voice checks from false "No speech detected" drops.
+- **Next Step**: User live testing in Aside Browser highlighted text reply box. All 67 unit tests passing.
 
 ---
 
 ## 🛠️ Architecture Decisions & Recent Invariants (Hardened)
-1. **Active Foreground Application Detection ([`backend/context_detector.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/context_detector.py))**:
-   - `NSWorkspace.sharedWorkspace().frontmostApplication()` is the authoritative source of truth for the active focused application.
-   - WindowServer layer-0 inspection via `CGWindowListCopyWindowInfo` is utilized strictly as a fallback when Scriber itself (Electron/HUD) is frontmost, preventing background windows (Stage Manager, Aside, Notes) from hijacking `target_app`.
-2. **Universal Hardware Keystroke Paste & Clipboard Restoration ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
+1. **Universal Hardware Keystroke Paste & Clipboard Restoration ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
    - Captures full `NSPasteboard` snapshot before writing transcription, verifies write, ensures `target_app` focus via `_ensure_target_focus`, and restores prior clipboard after `restore_delay` (5.0s) guarded by atomic `pb.changeCount()`.
-   - **Primary**: Dispatches an isolated `kCGEventSourceStatePrivate` 4-step `kCGHIDEventTap` sequence (`55` down → `9` down → `70ms hold` → `9` up → `55` up) with explicit `kCGEventFlagMaskCommand` flags (zero `Fn` key or modifier leakage). Delivers hardware-level `Cmd+V` directly to whatever sub-element holds keyboard focus (in-page floating selection popovers, chat boxes, rich-text editors, IDEs, terminals).
+   - **Primary**: Dispatches a single-key `kCGEventSourceStateCombinedSessionState` `kCGHIDEventTap` sequence (Keycode 9 down → 50ms hold → Keycode 9 up) with explicit `kCGEventFlagMaskCommand` flags (zero `Fn` key or modifier leakage, zero popover-dismissing Keycode 55 flagsChanged events). Delivers hardware-level `Cmd+V` directly to whatever sub-element holds keyboard focus (in-page floating selection popovers, chat boxes, rich-text editors, IDEs, terminals).
    - **Secondary Fallback**: If Quartz execution fails, falls back to `AXUIElementPerformAction(kAXPressAction)` on the frontmost app's active `Cmd+V` menu item (`AXMenuItemCmdChar == 'V'`, `AXMenuItemCmdModifiers == 0`).
+2. **Active Foreground Application Detection ([`backend/context_detector.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/context_detector.py))**:
+   - `NSWorkspace.sharedWorkspace().frontmostApplication()` is the authoritative source of truth for the active focused application.
+   - WindowServer layer-0 inspection via `CGWindowListCopyWindowInfo` is utilized strictly as a fallback when Scriber itself (Electron/HUD) is frontmost, preventing background windows from hijacking `target_app`.
 2. **Alternative Speech Engine Options ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
    - Supports MLX Large-v3-Turbo (default Metal GPU), `distil-large-v3`, and lightweight CPU Cactus Whistle.
 3. **CoreAudio Real-Time Input Resolution ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**:

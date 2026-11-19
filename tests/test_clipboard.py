@@ -40,12 +40,12 @@ class TestClipboard(unittest.TestCase):
             current_clipboard = self.pb.stringForType_(AppKit.NSPasteboardTypeString)
             self.assertEqual(current_clipboard, test_string)
 
-    def test_quartz_primary_dispatches_4_step_cmd_v(self):
+    def test_quartz_primary_dispatches_cmd_v(self):
         """
         Universal hardware keystroke delivery:
-        paste_text dispatches the complete 4-step Cmd+V sequence (Cmd down -> V down -> V up -> Cmd up)
-        strictly to kCGHIDEventTap as primary, bypassing top-level menubar accessibility so in-page
-        floating popovers (e.g. Aside Browser selection text boxes) receive paste directly.
+        paste_text dispatches a clean single-key Cmd+V sequence (Keycode 9 down -> Keycode 9 up)
+        strictly to kCGHIDEventTap as primary, without standalone Keycode 55 (which dismisses
+        in-page floating selection popovers in Aside Browser) and with explicit Command flags.
         """
         test_string = "Universal Quartz Primary Guard"
         with patch("backend.clipboard._paste_via_accessibility") as mock_ax, \
@@ -53,8 +53,8 @@ class TestClipboard(unittest.TestCase):
             result = paste_text(test_string, restore_previous=False)
             self.assertTrue(result)
 
-            # Exactly 4 event posts: Cmd down (55), V down (9), V up (9), Cmd up (55)
-            self.assertEqual(mock_post.call_count, 4, f"Expected 4 CGEventPost calls, got {mock_post.call_count}")
+            # Exactly 2 event posts: Keycode 9 down with Cmd, Keycode 9 up with Cmd
+            self.assertEqual(mock_post.call_count, 2, f"Expected 2 CGEventPost calls, got {mock_post.call_count}")
 
             for call_args in mock_post.call_args_list:
                 tap_target = call_args[0][0]
@@ -190,7 +190,7 @@ class TestClipboard(unittest.TestCase):
             mock_app.activateWithOptions_.assert_called_once()
 
     def test_quartz_uses_combined_session_state_and_clean_flags(self):
-        """Ensures Quartz HID Cmd+V uses CombinedSessionState and clean Command flags without Fn leak."""
+        """Ensures Quartz HID Cmd+V uses CombinedSessionState and clean Command flags without Fn leak or popover dismissal."""
         posted_events = []
         def capture_post(tap, ev):
             posted_events.append((tap, Quartz.CGEventGetIntegerValueField(ev, Quartz.kCGKeyboardEventKeycode), Quartz.CGEventGetFlags(ev)))
@@ -201,11 +201,9 @@ class TestClipboard(unittest.TestCase):
             paste_text("Event Source Check", restore_previous=False)
             mock_src.assert_called_once_with(Quartz.kCGEventSourceStateCombinedSessionState)
 
-        self.assertEqual(len(posted_events), 4)
-        self.assertEqual(posted_events[0][1:], (55, Quartz.kCGEventFlagMaskCommand))  # Cmd down
-        self.assertEqual(posted_events[1][1:], (9, Quartz.kCGEventFlagMaskCommand))   # V down
-        self.assertEqual(posted_events[2][1:], (9, Quartz.kCGEventFlagMaskCommand))   # V up
-        self.assertEqual(posted_events[3][1:], (55, 0))                               # Cmd up
+        self.assertEqual(len(posted_events), 2)
+        self.assertEqual(posted_events[0][1:], (9, Quartz.kCGEventFlagMaskCommand))   # V down with Command
+        self.assertEqual(posted_events[1][1:], (9, Quartz.kCGEventFlagMaskCommand))   # V up with Command
 
     def test_ax_bindings_load_cleanly(self):
         """Ensures macOS ApplicationServices/CoreFoundation AX bindings initialize without error."""

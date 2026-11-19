@@ -387,13 +387,13 @@ def _paste_via_accessibility(pid: int | None) -> bool:
 
 def _paste_via_quartz_hid() -> bool:
     """
-    Post a complete 4-step hardware Cmd+V sequence (Command down -> V down -> V up -> Command up)
-    using kCGEventSourceStateCombinedSessionState so WindowServer, Chromium, and Cocoa recognize
-    the session modifier state.
-    Explicitly sets flags to kCGEventFlagMaskCommand (no OR-ing with physical flags), ensuring zero
-    Fn, Shift, or physical modifier key contamination.
-    Posts to kCGHIDEventTap so WindowServer routes it directly to whichever control holds keyboard
-    focus (including in-page floating popovers in Aside Browser, webviews, and editors).
+    Post a clean, single-key hardware Cmd+V sequence (Keycode 9 down -> 50ms hold -> Keycode 9 up)
+    directly to kCGHIDEventTap using kCGEventSourceStateCombinedSessionState.
+    Crucially dispatches ONLY Keycode 9 with explicit kCGEventFlagMaskCommand flags, and NEVER
+    posts standalone Keycode 55 (Command flagsChanged), which dismisses temporary in-page selection
+    popovers and tooltips in Chromium browsers (e.g. Aside Browser's highlighted text reply box).
+    Setting flags strictly to kCGEventFlagMaskCommand guarantees zero residual Fn key (0x800000) or
+    secondary physical modifier leakage.
     Returns True if successfully posted, False otherwise.
     """
     if not HAS_NATIVE:
@@ -402,24 +402,15 @@ def _paste_via_quartz_hid() -> bool:
     try:
         src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateCombinedSessionState)
 
-        cmd_down = Quartz.CGEventCreateKeyboardEvent(src, 55, True)
-        Quartz.CGEventSetFlags(cmd_down, Quartz.kCGEventFlagMaskCommand)
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, cmd_down)
-        time.sleep(0.020)
+        event_down = Quartz.CGEventCreateKeyboardEvent(src, 9, True)
+        Quartz.CGEventSetFlags(event_down, Quartz.kCGEventFlagMaskCommand)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, event_down)
 
-        v_down = Quartz.CGEventCreateKeyboardEvent(src, 9, True)
-        Quartz.CGEventSetFlags(v_down, Quartz.kCGEventFlagMaskCommand)
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, v_down)
-        time.sleep(0.065)
+        time.sleep(0.050)
 
-        v_up = Quartz.CGEventCreateKeyboardEvent(src, 9, False)
-        Quartz.CGEventSetFlags(v_up, Quartz.kCGEventFlagMaskCommand)
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, v_up)
-        time.sleep(0.015)
-
-        cmd_up = Quartz.CGEventCreateKeyboardEvent(src, 55, False)
-        Quartz.CGEventSetFlags(cmd_up, 0)
-        Quartz.CGEventPost(Quartz.kCGHIDEventTap, cmd_up)
+        event_up = Quartz.CGEventCreateKeyboardEvent(src, 9, False)
+        Quartz.CGEventSetFlags(event_up, Quartz.kCGEventFlagMaskCommand)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, event_up)
         return True
     except Exception as e:
         print(f"[Scriber] Quartz paste error: {e}")
@@ -434,9 +425,10 @@ def paste_text(
 ) -> bool:
     """
     Copy text to clipboard, then paste into the frontmost application.
-    Uses Tier 1 native Accessibility Edit->Paste menu invocation (immune to Chromium/Gemini
-    performKeyEquivalent races and modifier leaks), with automatic fallback to Tier 2
-    isolated 4-step Quartz HID Cmd+V keystroke delivery.
+    Dispatches native Cmd+V directly to the system hardware event tap (kCGHIDEventTap)
+    using single-key Keycode 9 with explicit Command modifier flags (immune to Chromium/Gemini
+    Fn modifier leaks, and preventing in-page selection popover dismissal in Aside Browser).
+    If Quartz delivery fails, falls back to native Accessibility Edit->Paste menu invocation.
     If restore_previous is True, captures the prior clipboard (all types & data) and
     restores it after restore_delay (default 5.0s) using an atomic changeCount guard.
     """
@@ -471,11 +463,11 @@ def paste_text(
                 # 60ms pause for macOS pasteboard change notification to propagate across processes
                 time.sleep(0.06)
 
-            # Primary: Universal 4-step hardware Quartz HID Cmd+V keystroke.
+            # Primary: Single-key hardware Quartz HID Cmd+V keystroke.
             # Posts native Cmd+V directly to the system hardware event tap (kCGHIDEventTap) so
             # WindowServer routes it to whichever element holds keyboard focus (including in-page
             # floating popovers in Aside Browser, search tooltips, webviews, code editors, and terminals).
-            # Uses an isolated private event source to guarantee zero residual Fn or modifier flag pollution.
+            # Sets flags strictly to kCGEventFlagMaskCommand (zero residual Fn or modifier flag pollution).
             pasted = _paste_via_quartz_hid()
             if not pasted:
                 # Fallback: Direct native Edit -> Paste menu action via Accessibility
