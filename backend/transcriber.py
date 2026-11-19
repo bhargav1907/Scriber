@@ -272,7 +272,7 @@ class Transcriber:
             # Energy gate: check if audio is near-silence / ambient floor
             max_amp = float(np.max(np.abs(audio_np)))
             rms = float(np.sqrt(np.mean(audio_np ** 2)))
-            if max_amp < 0.015 or rms < 0.0035:
+            if max_amp < 0.010 or rms < 0.0020:
                 print(f"[Scriber] 🔇 Audio signal below voice threshold (max_amp={max_amp:.4f}, rms={rms:.4f}), skipping.")
                 return ""
 
@@ -283,9 +283,9 @@ class Transcriber:
             if num_frames > 0:
                 frames = audio_np[:num_frames * frame_len].reshape(num_frames, frame_len)
                 frame_rms = np.sqrt(np.mean(frames ** 2, axis=1))
-                active_speech_frames = int(np.sum(frame_rms > 0.005))
+                active_speech_frames = int(np.sum(frame_rms > 0.0030))
                 active_ratio = active_speech_frames / num_frames
-                if active_speech_frames < 2 or (num_frames > 40 and active_speech_frames < 4 and active_ratio < 0.03):
+                if active_speech_frames < 2 or (num_frames > 40 and active_speech_frames < 3 and active_ratio < 0.02):
                     print(f"[Scriber] 🔇 Insufficient sustained voice activity (active_frames={active_speech_frames}, ratio={active_ratio:.3f}), skipping.")
                     return ""
 
@@ -303,7 +303,7 @@ class Transcriber:
                         condition_on_previous_text=False,
                         initial_prompt=initial_prompt,
                         word_timestamps=False,
-                        no_speech_threshold=0.45,
+                        no_speech_threshold=0.60,
                         compression_ratio_threshold=2.2,
                         fp16=True,
                     )
@@ -328,7 +328,7 @@ class Transcriber:
                                 condition_on_previous_text=False,
                                 initial_prompt=None,
                                 word_timestamps=False,
-                                no_speech_threshold=0.45,
+                                no_speech_threshold=0.60,
                                 compression_ratio_threshold=2.2,
                                 fp16=True,
                             )

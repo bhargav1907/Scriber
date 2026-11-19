@@ -118,19 +118,49 @@ def _get_target_running_app(target_pid: int | None, target_bid: str | None):
     return None
 
 
+def _get_frontmost_running_app():
+    """Isolated Cocoa call to resolve the frontmost NSRunningApplication."""
+    if not HAS_NATIVE:
+        return None
+    try:
+        return AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+    except Exception:
+        return None
+
+
 def _ensure_target_focus(target_app: dict | None) -> bool:
     """
     Ensure the user's active application receives the paste event.
-    If target_app is specified and is not currently the active/frontmost application
-    (for example, if Scriber itself or a system overlay stole foreground), restore focus
-    to target_app before posting keystrokes.
-    If target_app is already frontmost and active, preserves focus undisturbed.
-    Returns True if target_app was reactivated, False if focus was already in place.
+    Only reactivates target_app if Scriber itself (Electron main window or settings)
+    is currently frontmost and stole focus.
+    If the frontmost application is already an external application (Aside Browser, Brave,
+    VS Code, Terminal, etc.), focus is left strictly undisturbed so that in-page floating
+    selection tooltips, popovers, and temporary inputs are never dismissed or blurred.
+    Returns True if target_app was reactivated, False if focus was already undisturbed.
     """
     if not HAS_NATIVE or not target_app:
         return False
 
     try:
+        # Check if Scriber itself is currently frontmost
+        frontmost = _get_frontmost_running_app()
+        scriber_pids = {os.getpid(), os.getppid()}
+        scriber_bids = {"com.github.Electron", "com.scriber.app"}
+        is_scriber_frontmost = False
+        if frontmost:
+            f_pid = frontmost.processIdentifier()
+            f_bid = (frontmost.bundleIdentifier() or "").strip()
+            f_name = (frontmost.localizedName() or "").lower()
+            if f_pid in scriber_pids or f_bid in scriber_bids or f_name in {"electron", "scriber"}:
+                is_scriber_frontmost = True
+
+        # CRITICAL INVARIANT: NEVER call activateWithOptions_ unless Scriber itself
+        # is currently frontmost! When the user is already in an external application,
+        # calling activateWithOptions_ forces Cocoa to focus the top-level window, which
+        # immediately destroys floating in-page popovers and selection tooltips.
+        if not is_scriber_frontmost:
+            return False
+
         target_pid = target_app.get("pid")
         target_bid = target_app.get("bundle_id")
 
@@ -142,7 +172,7 @@ def _ensure_target_focus(target_app: dict | None) -> bool:
         if app_obj.isActive():
             return False
 
-        # If frontmost app is Scriber or another window stole focus, reactivate target_app
+        # Reactivate target_app since Scriber was frontmost
         app_obj.activateWithOptions_(AppKit.NSApplicationActivateIgnoringOtherApps)
         for _ in range(20):
             if app_obj.isActive():
@@ -226,7 +256,7 @@ def _resolve_target_pid(target_app: dict | None) -> int | None:
         if app_obj and app_obj.isActive() and app_obj.processIdentifier() not in scriber_pids:
             return int(app_obj.processIdentifier())
 
-    front = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+    front = _get_frontmost_running_app()
     if front:
         f_pid = int(front.processIdentifier())
         f_bid = (front.bundleIdentifier() or "").strip()
@@ -358,29 +388,34 @@ def _paste_via_accessibility(pid: int | None) -> bool:
 def _paste_via_quartz_hid() -> bool:
     """
     Post a complete 4-step hardware Cmd+V sequence (Command down -> V down -> V up -> Command up)
-    using an isolated private CGEventSource so residual physical flags (e.g. Fn) never contaminate Cmd+V.
+    using kCGEventSourceStateCombinedSessionState so WindowServer, Chromium, and Cocoa recognize
+    the session modifier state.
+    Explicitly sets flags to kCGEventFlagMaskCommand (no OR-ing with physical flags), ensuring zero
+    Fn, Shift, or physical modifier key contamination.
+    Posts to kCGHIDEventTap so WindowServer routes it directly to whichever control holds keyboard
+    focus (including in-page floating popovers in Aside Browser, webviews, and editors).
     Returns True if successfully posted, False otherwise.
     """
     if not HAS_NATIVE:
         return False
 
     try:
-        src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStatePrivate)
+        src = Quartz.CGEventSourceCreate(Quartz.kCGEventSourceStateCombinedSessionState)
 
         cmd_down = Quartz.CGEventCreateKeyboardEvent(src, 55, True)
         Quartz.CGEventSetFlags(cmd_down, Quartz.kCGEventFlagMaskCommand)
         Quartz.CGEventPost(Quartz.kCGHIDEventTap, cmd_down)
-        time.sleep(0.012)
+        time.sleep(0.020)
 
         v_down = Quartz.CGEventCreateKeyboardEvent(src, 9, True)
         Quartz.CGEventSetFlags(v_down, Quartz.kCGEventFlagMaskCommand)
         Quartz.CGEventPost(Quartz.kCGHIDEventTap, v_down)
-        time.sleep(0.07)
+        time.sleep(0.065)
 
         v_up = Quartz.CGEventCreateKeyboardEvent(src, 9, False)
         Quartz.CGEventSetFlags(v_up, Quartz.kCGEventFlagMaskCommand)
         Quartz.CGEventPost(Quartz.kCGHIDEventTap, v_up)
-        time.sleep(0.012)
+        time.sleep(0.015)
 
         cmd_up = Quartz.CGEventCreateKeyboardEvent(src, 55, False)
         Quartz.CGEventSetFlags(cmd_up, 0)

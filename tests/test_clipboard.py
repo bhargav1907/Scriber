@@ -151,20 +151,46 @@ class TestClipboard(unittest.TestCase):
             self.assertFalse(result)
             mock_app.activateWithOptions_.assert_not_called()
 
-    def test_ensure_target_focus_activates_inactive_target_app(self):
-        """Ensures _ensure_target_focus reactivates target app if it is not currently active."""
+    def test_ensure_target_focus_leaves_external_foreground_undisturbed(self):
+        """Ensures _ensure_target_focus strictly preserves focus when an external app (Aside, Brave) is frontmost."""
         from backend.clipboard import _ensure_target_focus
         from unittest.mock import MagicMock, patch
+        mock_front = MagicMock()
+        mock_front.processIdentifier.return_value = 26371
+        mock_front.bundleIdentifier.return_value = "at.studio.AsideBrowser"
+        mock_front.localizedName.return_value = "Aside"
+
+        mock_target = MagicMock()
+        mock_target.isActive.return_value = False
+
+        with patch("backend.clipboard._get_frontmost_running_app", return_value=mock_front), \
+             patch("backend.clipboard._get_target_running_app", return_value=mock_target):
+            result = _ensure_target_focus({"pid": 26371, "bundle_id": "at.studio.AsideBrowser"})
+            self.assertFalse(result)
+            mock_target.activateWithOptions_.assert_not_called()
+
+    def test_ensure_target_focus_activates_inactive_target_app(self):
+        """Ensures _ensure_target_focus reactivates target app only when Scriber itself stole focus."""
+        from backend.clipboard import _ensure_target_focus
+        from unittest.mock import MagicMock, patch
+        import os
+
+        mock_scriber = MagicMock()
+        mock_scriber.processIdentifier.return_value = os.getpid()
+        mock_scriber.bundleIdentifier.return_value = "com.github.Electron"
+        mock_scriber.localizedName.return_value = "Electron"
+
         mock_app = MagicMock()
         mock_app.isActive.side_effect = [False, True]
 
-        with patch("backend.clipboard._get_target_running_app", return_value=mock_app):
+        with patch("backend.clipboard._get_frontmost_running_app", return_value=mock_scriber), \
+             patch("backend.clipboard._get_target_running_app", return_value=mock_app):
             result = _ensure_target_focus({"pid": 1234, "bundle_id": "com.brave.Browser"})
             self.assertTrue(result)
             mock_app.activateWithOptions_.assert_called_once()
 
-    def test_quartz_fallback_uses_private_source_and_clean_flags(self):
-        """Ensures Tier 2 Quartz HID Cmd+V uses an isolated Private source and clean Command flags without Fn leak."""
+    def test_quartz_uses_combined_session_state_and_clean_flags(self):
+        """Ensures Quartz HID Cmd+V uses CombinedSessionState and clean Command flags without Fn leak."""
         posted_events = []
         def capture_post(tap, ev):
             posted_events.append((tap, Quartz.CGEventGetIntegerValueField(ev, Quartz.kCGKeyboardEventKeycode), Quartz.CGEventGetFlags(ev)))
@@ -173,7 +199,7 @@ class TestClipboard(unittest.TestCase):
              patch("backend.clipboard.Quartz.CGEventSourceCreate", wraps=Quartz.CGEventSourceCreate) as mock_src, \
              patch("backend.clipboard.Quartz.CGEventPost", side_effect=capture_post):
             paste_text("Event Source Check", restore_previous=False)
-            mock_src.assert_called_once_with(Quartz.kCGEventSourceStatePrivate)
+            mock_src.assert_called_once_with(Quartz.kCGEventSourceStateCombinedSessionState)
 
         self.assertEqual(len(posted_events), 4)
         self.assertEqual(posted_events[0][1:], (55, Quartz.kCGEventFlagMaskCommand))  # Cmd down

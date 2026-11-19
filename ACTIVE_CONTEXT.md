@@ -6,23 +6,24 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, universal 4-step Quartz HID hardware paste delivery operational. All 66 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, CombinedSessionState Quartz HID hardware paste delivery, and hardened speech detection operational. All 67 unit tests passing.
 - **Recent Resolutions**:
+  - **Speech Detection Sensitivity & Silence Threshold Hardening ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
+    - Investigated root cause of false-positive "No speech detected" on short check utterances:
+      1. Whisper's `no_speech_threshold` was set to an overly aggressive `0.45` (if silence probability $\ge 45\%$, Whisper returns `""`). Restored standard OpenAI Whisper default of `0.60` across primary MLX decode and prompt repetition recovery passes.
+      2. Tuned acoustic energy gate (`rms < 0.0020`, `max_amp < 0.010`) and 50ms frame VAD (`frame_rms > 0.0030`, `active_ratio < 0.02`), ensuring authentic short voice checks ("check check", "hello") are never pre-emptively discarded before reaching the acoustic decoder.
+  - **Aside Browser & Floating In-Page Popover Paste Hardening ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
+    - Investigated root cause of paste failure in Aside Browser's in-page highlighted text popup box:
+      1. **Strict Foreground Preservation**: In `_ensure_target_focus`, `activateWithOptions_` is now strictly guarded by `is_scriber_frontmost`. If an external application (Aside Browser, Brave, VS Code) is already in the foreground, `activateWithOptions_` is NEVER called, preventing Cocoa from reactivating the top-level main window and destroying floating in-page selection tooltips or popovers.
+      2. **Session Modifier State Synchronization**: `_paste_via_quartz_hid()` now uses `kCGEventSourceStateCombinedSessionState` so that WindowServer and Chromium's Mojo event loop recognize the active session Command modifier without state desynchronization.
+      3. **Pure Modifier Flag Isolation & Inter-Process Timing**: Flags are explicitly set to `kCGEventFlagMaskCommand` (zero `Fn` or physical modifier leakage), with a 20ms modifier setup delay before keycode 9 (`V`) down and a 65ms hold time for Chromium renderer input routing.
   - **Universal Hardware Paste Architecture ([`backend/clipboard.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/clipboard.py))**:
-    - Investigated why paste was failing in Aside Browser's highlighted-text question popup while working in standard documents:
-      1. **Root Cause**: Commit `ee8c782` introduced `_paste_via_accessibility` as Tier 1. In Aside Browser (and apps with floating in-page tooltips), `_paste_via_accessibility` triggered `AXPress` on Aside's top-level `Edit -> Paste` menu item and returned `True`. However, the Cocoa menubar `paste:` action routes to the main window's web document, NOT the temporary in-page floating selection popover (which only listens to DOM `KeyboardEvent` `Cmd+V`). Because Tier 1 returned `True`, the real hardware `Cmd+V` was completely suppressed!
-      2. **Universal Hardware Keystroke as Primary**: Made `_paste_via_quartz_hid()` the universal primary paste route. Dispatches the isolated 4-step sequence (`Cmd 55 down → V 9 down → 70ms hold → V 9 up → Cmd 55 up`) strictly to `kCGHIDEventTap` using `kCGEventSourceStatePrivate` (zero `Fn` key or modifier pollution). WindowServer routes this hardware event directly to whichever control holds keyboard focus (Aside Browser floating text box, Gemini in Brave, VS Code, Terminal, etc.).
-      3. **Menubar Accessibility as Secondary Fallback**: Relegated `_paste_via_accessibility` to secondary fallback only if Quartz execution fails.
+    - Elevated isolated 4-step Quartz HID keystroke to universal primary paste route, with Menubar Accessibility (`Edit -> Paste`) retained as secondary fallback.
   - **Shorthand Replacements Card Layout Overhaul ([`src/renderer.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/renderer.js), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css))**:
-    - Fixed class mismatch (`replacement-item` -> `rep-item`) which previously left shorthand items unstyled and crammed in the lower-left corner.
-    - Added dedicated flex constraints to `.replacement-input-row` (`#repTrigger`: 130px, `#repExpansion`: flex 1) preventing button clipping.
-    - Replaced raw browser emoji button with macOS SF-style SVG trash icon button, flush-aligned to right edge with smooth red hover background.
-    - Added Enter-key navigation: pressing Enter in `#repTrigger` shifts focus to `#repExpansion`; pressing Enter in `#repExpansion` submits the replacement.
+    - Overhauled layout with flex constraints, SF-style SVG trash icons, and Enter-key navigation.
   - **Custom Vocabulary UI Polish & Input Hardening ([`src/renderer.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/renderer.js), [`src/index.css`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.css))**:
-    - Reset unstyled `<button class="vocab-tag-remove">` to transparent inline-flex, eliminating the default OS white rectangular button artifacts next to every tag.
-    - Added max-height (220px) with custom scrollbar to `.vocab-tags-container` preventing viewport overflow.
-    - Hardened `addVocabularyTerm` to split on commas, semicolons, and newlines (`[,;\n]+`) with duplicate detection and toast feedback.
-- **Next Step**: Awaiting user verification in Aside Browser. All 66 unit tests passing.
+    - Fixed tag button styling and added multi-delimiter input splitting.
+- **Next Step**: Restart backend service to reload updated modules and verify in Aside Browser. All 67 unit tests passing.
 
 ---
 
@@ -81,3 +82,5 @@
 - [x] Eliminate false-positive repetition loop discard on natural stammers ("that that that") and hesitations.
 - [x] Redesign Shorthand Replacements layout to full-width macOS Sequoia grouped inset rows and eliminate white button artifacts on custom vocabulary tags.
 - [x] Eliminate Aside Browser & floating selection popover paste drop by elevating isolated 4-step Quartz HID Cmd+V to universal primary delivery.
+- [x] Eliminate false-positive 'No speech detected' on short voice checks via tuned Whisper no_speech_threshold (0.60) and sensitive frame VAD.
+- [x] Harden Aside Browser and in-page floating popover paste delivery via strict foreground focus preservation and CombinedSessionState Quartz Cmd+V.

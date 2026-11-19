@@ -38,6 +38,7 @@
   - `def _restore_clipboard_snapshot(snapshot, expected_change_count)`
   - `def _restore_clipboard_string(prev_text)`
   - `def _get_target_running_app(target_pid, target_bid)`
+  - `def _get_frontmost_running_app()`
   - `def _ensure_target_focus(target_app)`
   - `def _get_ax_bindings()`
   - `def _resolve_target_pid(target_app)`
