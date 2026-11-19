@@ -584,16 +584,17 @@ class AudioRecorder:
                     audio,
                 ).astype(np.float32)
 
-        # 2. Trim initial and trailing digital zero padding (from Bluetooth squelch / noise-gate drops / trailing pauses)
-        # Retain generous 120ms pre-roll and 250ms post-roll so speech boundaries are never clipped
-        nonzero_indices = np.where(np.abs(audio) > 0.003)[0]
+        # 2. Trim initial and trailing digital zero padding (from Bluetooth squelch / noise-gate drops / disconnected links)
+        # Uses 1e-4 threshold to specifically target dead digital zeros without cutting off human speech, pauses, or room ambience.
+        # Retain generous 120ms pre-roll and 250ms post-roll so speech boundaries are never clipped.
+        nonzero_indices = np.where(np.abs(audio) > 1e-4)[0]
         if len(nonzero_indices) > 0:
             if nonzero_indices[0] > 0:
                 pre_roll_samples = int(0.12 * self.sample_rate)  # 120ms pre-roll
                 trim_start = max(0, nonzero_indices[0] - pre_roll_samples)
                 if trim_start > 0:
                     audio = audio[trim_start:]
-                    nonzero_indices = np.where(np.abs(audio) > 0.003)[0]
+                    nonzero_indices = np.where(np.abs(audio) > 1e-4)[0]
 
             if len(nonzero_indices) > 0 and nonzero_indices[-1] < len(audio) - 1:
                 post_roll_samples = int(0.25 * self.sample_rate)  # 250ms post-roll

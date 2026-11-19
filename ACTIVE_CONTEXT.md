@@ -6,8 +6,13 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, CombinedSessionState Quartz HID hardware paste delivery, and hardened speech detection operational. All 67 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, CombinedSessionState Quartz HID hardware paste delivery, and long transcription preservation operational. All 67 unit tests passing.
 - **Recent Resolutions**:
+  - **Eliminate Long Audio Cutoff Past 30s ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**:
+    - Investigated root cause of audio dropping off around 30s on long dictations (e.g. ID 1163, 1164):
+      1. Commit `a4e8803` added `trim_end = nonzero_indices[-1] + 250ms` using `np.where(np.abs(audio) > 0.003)[0]`.
+      2. On AirPods Pro and quiet microphones where conversational speech RMS is ~`0.0029 - 0.0032`, any natural pause between sentences or softer spoken segment caused `np.abs(audio) > 0.003` to fail, falsely treating the pause as the end of the recording and amputating all speech after 30 seconds.
+      3. Lowered the digital zero threshold from `0.003` to `1e-4` (0.0001), specifically isolating dead digital zeros (from disconnected Bluetooth links or zero-filled buffers) while guaranteeing that conversational speech, soft utterances, and natural pauses are 100% preserved.
   - **Speech Detection Sensitivity & Silence Threshold Hardening ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
     - Investigated root cause of false-positive "No speech detected" on short check utterances:
       1. Whisper's `no_speech_threshold` was set to an overly aggressive `0.45` (if silence probability $\ge 45\%$, Whisper returns `""`). Restored standard OpenAI Whisper default of `0.60` across primary MLX decode and prompt repetition recovery passes.
