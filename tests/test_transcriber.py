@@ -131,6 +131,13 @@ class TestTranscriber(unittest.TestCase):
                 stripped = raw
             self.assertEqual(stripped, expected)
 
+    def test_model_map_includes_turbo_variants(self):
+        """Ensures MLX model map includes large-v3-turbo and large-v3-turbo-4bit."""
+        from backend.transcriber import MLX_MODEL_MAP
+        self.assertIn("large-v3-turbo", MLX_MODEL_MAP)
+        self.assertIn("large-v3-turbo-4bit", MLX_MODEL_MAP)
+        self.assertEqual(MLX_MODEL_MAP["large-v3-turbo-4bit"], "mlx-community/whisper-large-v3-turbo-4bit")
+
 if __name__ == "__main__":
     unittest.main()
 

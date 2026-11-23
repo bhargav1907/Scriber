@@ -32,6 +32,8 @@ except ImportError:
 # Map friendly model size names to MLX Hugging Face repos
 MLX_MODEL_MAP = {
     "large-v3-turbo": "mlx-community/whisper-large-v3-turbo",
+    "large-v3-turbo-4bit": "mlx-community/whisper-large-v3-turbo-4bit",
+    "whisper-large-v3-turbo-4bit": "mlx-community/whisper-large-v3-turbo-4bit",
     "large-v3": "mlx-community/whisper-large-v3-turbo",
     "distil-large-v3": "mlx-community/distil-whisper-large-v3",
     "whisper-distil-large-v3": "mlx-community/distil-whisper-large-v3",
