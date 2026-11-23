@@ -138,6 +138,13 @@ class TestTranscriber(unittest.TestCase):
         self.assertIn("large-v3-turbo-4bit", MLX_MODEL_MAP)
         self.assertEqual(MLX_MODEL_MAP["large-v3-turbo-4bit"], "mlx-community/whisper-large-v3-turbo-4bit")
 
+    def test_safetensors_patch_loads_turbo_4bit(self):
+        """Ensures large-v3-turbo-4bit with model.safetensors loads cleanly without [load_npz] error."""
+        from backend.transcriber import Transcriber
+        t = Transcriber("large-v3-turbo-4bit")
+        self.assertTrue(t.load_model())
+        self.assertTrue(t.is_ready)
+
 if __name__ == "__main__":
     unittest.main()
 
