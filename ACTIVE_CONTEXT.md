@@ -6,8 +6,11 @@
 ---
 
 ## 📌 Current Focus & Active Task
-- **Current System Status**: Core Scriber pipeline, liquid glass UI, single-key Quartz HID Cmd+V paste delivery, and large-v3-turbo-4bit quantization option fully operational with safetensors loader patch. All 69 unit tests passing.
+- **Current System Status**: Core Scriber pipeline, liquid glass UI, single-key Quartz HID Cmd+V paste delivery, and expressive punctuation priming active. All 69 unit tests passing.
 - **Recent Resolutions**:
+  - **Expressive Punctuation Priming (0ms Overhead) ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
+    - Replaced flat/empty initial prompt with an expressive conditioning sentence demonstrating natural sentence boundaries, commas, question marks (`?`), and exclamation points (`!`) while embedding custom vocabulary.
+    - Primes Whisper's cross-attention to recognize rising vocal inflection and question syntax directly during acoustic decoding without needing an LLM post-processing step. Verified on live user audio (`last_recording.wav`): accurately inserts question marks and sentence boundaries without run-on text.
   - **4-Bit Quantized Whisper Turbo & Safetensors Loader Patch ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py), [`src/index.html`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.html))**:
     - Integrated `mlx-community/whisper-large-v3-turbo-4bit` (~550 MB) into `MLX_MODEL_MAP` and the Settings UI dropdown.
     - Resolved `[load_npz] Input must be a zip file` error: `mlx_whisper`'s default `load_model` hardcoded `weights.safetensors` and fell back to `weights.npz`. Implemented `_patch_mlx_whisper_safetensors()` to support `model.safetensors` across `mlx_whisper.load_models` and `mlx_whisper.transcribe`, with automatic symlinking. All 69 unit tests passing.

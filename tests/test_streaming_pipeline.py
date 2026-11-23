@@ -88,12 +88,18 @@ class TestStreamingPipeline(unittest.TestCase):
     def test_initial_prompt_formatting(self):
         from backend.transcriber import Transcriber
         tr = Transcriber()
-        self.assertIsNone(tr._build_initial_prompt(None))
-        self.assertIsNone(tr._build_initial_prompt([]))
-        prompt = tr._build_initial_prompt(["Scriber", "Claude", "Apple Silicon"])
-        self.assertIsNotNone(prompt)
-        self.assertFalse(prompt.startswith("Vocabulary:"))
-        self.assertTrue("Conversational speech mentioning" in prompt)
+        prompt_default = tr._build_initial_prompt(None)
+        self.assertIsNotNone(prompt_default)
+        self.assertIn("?", prompt_default)
+        self.assertIn("!", prompt_default)
+
+        prompt_vocab = tr._build_initial_prompt(["Scriber", "Claude", "Apple Silicon"])
+        self.assertIsNotNone(prompt_vocab)
+        self.assertIn("?", prompt_vocab)
+        self.assertIn("!", prompt_vocab)
+        self.assertIn("Scriber", prompt_vocab)
+        self.assertIn("Claude", prompt_vocab)
+        self.assertFalse(prompt_vocab.startswith("Vocabulary:"))
 
 if __name__ == "__main__":
     unittest.main()

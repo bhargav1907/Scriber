@@ -297,21 +297,18 @@ class Transcriber:
         finally:
             self._loading = False
 
-    def _build_initial_prompt(self, custom_vocabulary: list[str] | None = None) -> str | None:
+    def _build_initial_prompt(self, custom_vocabulary: list[str] | None = None) -> str:
         """
-        Build a natural conversational conditioning prompt for Whisper.
-        Avoids comma-separated vocabulary list dumps ('Vocabulary: A, B, C...')
-        which hijack Whisper's attention and trigger infinite repetition loops.
+        Build an expressive conversational conditioning prompt for Whisper.
+        Primes the decoder's cross-attention layers with natural sentence boundaries,
+        commas, question marks (?), and exclamation points (!) while seeding custom vocabulary.
+        Prevents raw run-on sentences and flat declarative periods without adding latency.
         """
-        if not custom_vocabulary:
-            return None
-        valid_terms = [v.strip() for v in custom_vocabulary if isinstance(v, str) and v.strip()]
-        if not valid_terms:
-            return None
-        # Format as a natural sentence with up to 18 key terms to guide Whisper vocabulary
-        # without saturating the prompt buffer or triggering attention repetition loops
-        terms_slice = valid_terms[:18]
-        return f"Conversational speech mentioning {', '.join(terms_slice)}."
+        valid_terms = [v.strip() for v in custom_vocabulary if isinstance(v, str) and v.strip()] if custom_vocabulary else []
+        if valid_terms:
+            terms_slice = valid_terms[:16]
+            return f"Hello! How are you? Let's discuss {', '.join(terms_slice)}. Is that right? Yes, absolutely!"
+        return "Hello! How are you doing? Let's check: is that right? Yes, absolutely! Well, let's proceed."
 
     def transcribe(self, audio_source: str | np.ndarray, custom_vocabulary: list[str] | None = None) -> str:
         """
