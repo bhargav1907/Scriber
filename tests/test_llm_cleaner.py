@@ -30,6 +30,19 @@ class TestLLMCleaner(unittest.TestCase):
             ("built with chat gpt", "built with ChatGPT"),
             ("open in v s code", "open in VS Code"),
             ("developed in anti gravity", "developed in Antigravity"),
+            ("login to Admingle", "login to Edmingle"),
+            ("check admingle portal", "check Edmingle portal"),
+        ]
+        for inp, expected in cases:
+            self.assertEqual(self.cleaner._apply_phonetic_fixes(inp), expected)
+
+    def test_shorthand_will_enroll(self):
+        cases = [
+            ("We'll enroll through EMI.", "Will enroll through EMI."),
+            ("we'll enroll today", "will enroll today"),
+            ("We'll call them tomorrow.", "Will call them tomorrow."),
+            ("We'll follow up soon.", "Will follow up soon."),
+            ("First step done. We'll update tomorrow.", "First step done. Will update tomorrow."),
         ]
         for inp, expected in cases:
             self.assertEqual(self.cleaner._apply_phonetic_fixes(inp), expected)

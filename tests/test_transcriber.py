@@ -145,6 +145,16 @@ class TestTranscriber(unittest.TestCase):
         self.assertTrue(t.load_model())
         self.assertTrue(t.is_ready)
 
+    def test_build_initial_prompt_capacity(self):
+        """Ensures initial prompt retains up to 45 vocabulary items without truncating at 16."""
+        from backend.transcriber import Transcriber
+        t = Transcriber("large-v3-turbo-4bit")
+        vocab = [f"Term{i}" for i in range(1, 37)]  # 36 terms
+        vocab[19] = "Edmingle"  # 20th item (0-indexed 19)
+        prompt = t._build_initial_prompt(vocab)
+        self.assertIn("Edmingle", prompt)
+        self.assertIn("Term36", prompt)
+
 if __name__ == "__main__":
     unittest.main()
 

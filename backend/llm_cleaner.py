@@ -133,6 +133,15 @@ class LLMCleaner:
         res = re.sub(r'\b(v\s*s\s*code|visual\s+studio\s+code)\b', 'VS Code', res, flags=re.IGNORECASE)
         res = re.sub(r'\b(anti\s*gravity|ant\s+gravity)\b', 'Antigravity', res, flags=re.IGNORECASE)
         res = re.sub(r'\byou\s+tube\b', 'YouTube', res, flags=re.IGNORECASE)
+        res = re.sub(r'\badmingle\b', 'Edmingle', res, flags=re.IGNORECASE)
+
+        # 3. Shorthand CRM / note-taking rule: "We'll [verb]" -> "Will [verb]" at sentence start or standalone
+        res = re.sub(
+            r'(^|[.?!]\s+)We\'ll\s+(enroll|call|check|follow|pay|reach|send|take|do|update)\b',
+            r'\1Will \2',
+            res
+        )
+        res = re.sub(r'\bwe\'ll\s+enroll\b', 'will enroll', res, flags=re.IGNORECASE)
 
         return res
 

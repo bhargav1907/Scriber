@@ -306,7 +306,7 @@ class Transcriber:
         """
         valid_terms = [v.strip() for v in custom_vocabulary if isinstance(v, str) and v.strip()] if custom_vocabulary else []
         if valid_terms:
-            terms_slice = valid_terms[:16]
+            terms_slice = valid_terms[:45]
             return f"Hello! How are you? Let's discuss {', '.join(terms_slice)}. Is that right? Yes, absolutely!"
         return "Hello! How are you doing? Let's check: is that right? Yes, absolutely! Well, let's proceed."
 
