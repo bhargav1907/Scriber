@@ -8,6 +8,9 @@
 ## 📌 Current Focus & Active Task
 - **Current System Status**: Core Scriber pipeline, liquid glass UI, single-key Quartz HID Cmd+V paste delivery, expressive punctuation priming, shorthand CRM note normalization, and 45-term vocabulary prompt capacity active. All 71 unit tests passing.
 - **Recent Resolutions**:
+  - **Orphan Backend & Infinite Restart Loop Prevention ([`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**:
+    - Fixed root cause of backend crash loop & unresponsive `Fn` key: an orphaned `backend/main.py` process could survive `SIGINT`/`SIGTERM` when Electron exited synchronously before `SIGKILL` fired, holding port `58932` and causing subsequent `npm start` launches to crash-loop on `[Errno 48] Address already in use`.
+    - Added pre-flight `cleanupStaleBackendOnPort()` in `main.js` before spawning Python, a 5-crash circuit breaker (`MAX_BACKEND_CRASHES = 5`), awaited `stopBackendProcess()` in `gracefulShutdown()`, and a `SCRIBER_PARENT_PID` watchdog in `backend/main.py` so the backend self-terminates if Electron dies unexpectedly.
   - **Shorthand Note Rule & Phonetic Homophone Matching ([`backend/llm_cleaner.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/llm_cleaner.py))**:
     - Resolved acoustic pre-lateral neutralization and decoder language model bias where spoken *"Will"* was transcribed as *"We'll"* in shorthand/CRM notes (e.g., *"We'll enroll through EMI"*). Added regex normalization converting sentence-initial `We'll [verb]` (`enroll`, `call`, `check`, `follow`, `pay`, `reach`, `send`, `take`, `do`, `update`) to `Will [verb]`, plus exact matching for `we'll enroll` -> `will enroll`.
     - Added phonetic homophone replacement for `Admingle` -> `Edmingle`.

@@ -6,7 +6,9 @@ Communicates with the Electron frontend via WebSocket.
 
 import asyncio
 import json
+import os
 import re
+import signal
 import time
 import threading
 from contextlib import asynccontextmanager
@@ -568,4 +570,20 @@ async def api_update_config(body: dict):
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
+    # If launched by Electron, exit cleanly if parent Electron dies unexpectedly (prevents orphan port hogs)
+    parent_pid_str = os.environ.get("SCRIBER_PARENT_PID")
+    if parent_pid_str and parent_pid_str.isdigit():
+        expected_ppid = int(parent_pid_str)
+
+        def _parent_watchdog():
+            while True:
+                time.sleep(2.0)
+                if os.getppid() != expected_ppid:
+                    print("[Scriber] Parent Electron process exited; shutting down backend.")
+                    os.kill(os.getpid(), signal.SIGTERM)
+                    time.sleep(1.5)
+                    os._exit(0)
+
+        threading.Thread(target=_parent_watchdog, daemon=True).start()
+
     uvicorn.run(app, host="127.0.0.1", port=58932, log_level="warning")

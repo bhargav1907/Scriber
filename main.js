@@ -20,7 +20,7 @@ const {
   screen,
   shell,
 } = require('electron');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const path = require('path');
 const zlib = require('zlib');
 const WebSocket = require('ws');
@@ -299,14 +299,44 @@ function createTray() {
 
 // ─── Python Backend ──────────────────────────────────────────────────
 
+let backendCrashCount = 0;
+const MAX_BACKEND_CRASHES = 5;
+
+function cleanupStaleBackendOnPort() {
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return;
+  try {
+    const out = execFileSync('lsof', ['-ti', `:${BACKEND_PORT}`], { encoding: 'utf8', timeout: 1500 }).trim();
+    if (!out) return;
+    const pids = out.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    for (const pid of pids) {
+      if (Number(pid) === process.pid) continue;
+      let cmd = '';
+      try {
+        cmd = execFileSync('ps', ['-p', pid, '-o', 'command='], { encoding: 'utf8', timeout: 1000 }).trim();
+      } catch {}
+      if (cmd.includes('backend/main.py') || cmd.includes('Scriber')) {
+        console.log(`[Scriber] 🧹 Cleaning up stale backend process PID ${pid} on port ${BACKEND_PORT}`);
+        try { process.kill(Number(pid), 'SIGTERM'); } catch {}
+        try { execFileSync('sleep', ['0.4']); } catch {}
+        try { process.kill(Number(pid), 0); process.kill(Number(pid), 'SIGKILL'); } catch {}
+      }
+    }
+  } catch {
+    // lsof exits 1 when no process is listening on the port — expected in normal startup
+  }
+}
+
 function spawnPythonBackend() {
+  cleanupStaleBackendOnPort();
+
   const venvPython = path.join(__dirname, 'backend', 'venv', 'bin', 'python3');
   const mainPy = path.join(__dirname, 'backend', 'main.py');
+  const spawnTime = Date.now();
 
   pythonProcess = spawn(venvPython, [mainPy], {
     cwd: path.join(__dirname, 'backend'),
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env },
+    env: { ...process.env, SCRIBER_PARENT_PID: String(process.pid) },
   });
 
   function handlePyStream(stream, data) {
@@ -327,10 +357,22 @@ function spawnPythonBackend() {
   pythonProcess.stderr.on('data', (d) => handlePyStream(process.stderr, d));
   pythonProcess.on('exit', (code) => {
     console.log(`[Scriber] Python backend exited with code ${code}`);
-    if (!app.isQuitting) {
-      // Auto-restart after a brief delay
-      setTimeout(spawnPythonBackend, 2000);
+    pythonProcess = null;
+    if (app.isQuitting) return;
+
+    const uptimeMs = Date.now() - spawnTime;
+    if (uptimeMs < 5000) {
+      backendCrashCount += 1;
+    } else {
+      backendCrashCount = 0;
     }
+
+    if (backendCrashCount >= MAX_BACKEND_CRASHES) {
+      console.error(`[Scriber] ❌ Python backend crashed ${backendCrashCount} times consecutively (<5s uptime). Halting auto-restart.`);
+      return;
+    }
+    // Auto-restart after a brief delay
+    setTimeout(spawnPythonBackend, 2000);
   });
 }
 
@@ -551,18 +593,34 @@ function setupIPC() {
 }
 
 function stopBackendProcess() {
-  if (pythonProcess) {
+  return new Promise((resolve) => {
+    if (!pythonProcess) {
+      resolve();
+      return;
+    }
     const proc = pythonProcess;
     pythonProcess = null;
+    let settled = false;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        resolve();
+      }
+    };
+    proc.once('exit', done);
     try {
       proc.kill('SIGTERM');
-    } catch {}
+    } catch {
+      done();
+      return;
+    }
     setTimeout(() => {
       try {
         if (!proc.killed) proc.kill('SIGKILL');
       } catch {}
-    }, 1200);
-  }
+      setTimeout(done, 150);
+    }, 800);
+  });
 }
 
 // ─── App Lifecycle ───────────────────────────────────────────────────
@@ -602,15 +660,19 @@ app.on('before-quit', () => {
   stopBackendProcess();
 });
 
-process.on('SIGINT', () => {
-  stopBackendProcess();
+async function gracefulShutdown() {
+  if (app.isQuitting) return;
+  app.isQuitting = true;
+  globalShortcut.unregisterAll();
+  if (ws) {
+    try { ws.close(); } catch {}
+  }
+  await stopBackendProcess();
   process.exit(0);
-});
+}
 
-process.on('SIGTERM', () => {
-  stopBackendProcess();
-  process.exit(0);
-});
+process.on('SIGINT', () => { gracefulShutdown(); });
+process.on('SIGTERM', () => { gracefulShutdown(); });
 
 app.on('window-all-closed', (e) => {
   // Don't quit on window close — keep running in tray

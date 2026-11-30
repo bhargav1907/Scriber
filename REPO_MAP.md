@@ -158,6 +158,7 @@
   - `function hideWidget()`
   - `function createMainWindow()`
   - `function createTray()`
+  - `function cleanupStaleBackendOnPort()`
   - `function spawnPythonBackend()`
   - `function handlePyStream(stream, data)`
   - `function connectWebSocket()`
@@ -168,6 +169,7 @@
   - `function sendToAllRenderers(channel, data)`
   - `function setupIPC()`
   - `function stopBackendProcess()`
+  - `function gracefulShutdown()`
 
 ### `preload.js`
   > Scriber — Electron Preload Script
