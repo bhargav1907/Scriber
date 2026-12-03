@@ -84,6 +84,7 @@ backend/venv/bin/python3 -c "import mlx_whisper; print('MLX ready')"
 ## 📝 5. Development Conventions
 - **No telemetry, 100% local**: No cloud APIs, no analytics, no external tracking.
 - **Git commits**: Always commit clean, descriptive atomic changes with conventional commit prefixes (`feat:`, `fix:`, `refactor:`, `docs:`).
+- **Git push cadence**: Push verified commits to `origin/main` whenever a feature or bug fix is completed and confirmed (or after ~5–6 local commits) so GitHub stays in sync.
 - **Keep `README.md` Synchronized**: Whenever a significant feature, optimization, architecture upgrade, or security change is introduced, inspect [`README.md`](./README.md) and update it to clearly showcase the new capability, metrics, shortcuts, and architecture.
 
 ---
