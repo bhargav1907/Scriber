@@ -133,8 +133,48 @@ HALLUCINATION_PATTERNS = [
 
 # Pattern matching trailing outro hallucinations appended by Whisper onto real speech during trailing silence
 TRAILING_OUTRO_RE = re.compile(
-    r"(?i)(?:\s*(?:\.{2,}|…)?\s*(?:thank\s+you(?:\s+(?:very|so)\s+much)?|thanks(?:\s+for\s+watching)?|please\s+subscribe|like\s+and\s+subscribe)[.!]?\s*)$"
+    r"(?i)(?:\s*(?:\.{2,}|…)?\s*(?:thank\s+you(?:\s+(?:very|so)\s+much)?|thanks(?:\s+for\s+watching)?|please\s+subscribe|like\s+and\s+subscribe|i(?:'m|\s+am)\s+going\s+to\s+go|goodbye|bye(?:\s+bye)?|see\s+you(?:\s+(?:next\s+time|later|soon))?|take\s+care)[.!]?\s*)$"
 )
+
+
+def _filter_trailing_phantom_segments(
+    segments: list[dict],
+    audio_np: np.ndarray,
+    sample_rate: int = 16000,
+) -> str:
+    """
+    Drop trailing Whisper segments hallucinated over a quiet ambient tail or 30s zero-padded window.
+    Preserves authentic trailing speech with real vocal energy or high decoder confidence.
+    """
+    if not segments:
+        return ""
+    kept = list(segments)
+    audio_duration = len(audio_np) / float(sample_rate) if audio_np.size > 0 else 0.0
+    overall_rms = float(np.sqrt(np.mean(audio_np ** 2))) if audio_np.size > 0 else 0.0
+
+    while len(kept) > 1:
+        last = kept[-1]
+        start = float(last.get("start", 0.0))
+        end = float(last.get("end", 0.0))
+        avg_logprob = float(last.get("avg_logprob", 0.0))
+
+        start_idx = max(0, min(len(audio_np), int(start * sample_rate)))
+        tail_audio = audio_np[start_idx:]
+        tail_rms = float(np.sqrt(np.mean(tail_audio ** 2))) if tail_audio.size > 0 else 0.0
+
+        is_padded_low_conf = end > audio_duration + 2.0 and avg_logprob < -0.70
+        is_quiet_tail_low_conf = tail_rms < max(0.012, overall_rms * 0.35) and avg_logprob < -0.60
+
+        if is_padded_low_conf or is_quiet_tail_low_conf:
+            print(
+                f"[Scriber] 🧹 Dropped trailing phantom segment: {last.get('text', '').strip()!r} "
+                f"(end={end:.2f}s vs audio={audio_duration:.2f}s, avg_logprob={avg_logprob:.3f}, tail_rms={tail_rms:.4f})"
+            )
+            kept.pop()
+            continue
+        break
+
+    return " ".join(s.get("text", "").strip() for s in kept if s.get("text", "").strip()).strip()
 
 
 def has_repetition_loop(text: str) -> bool:
@@ -375,7 +415,8 @@ class Transcriber:
                         compression_ratio_threshold=2.2,
                         fp16=True,
                     )
-                    raw = res.get("text", "").strip()
+                    segments = res.get("segments") or []
+                    raw = _filter_trailing_phantom_segments(segments, audio_np) if segments else res.get("text", "").strip()
 
                     # Strip any accidental prompt prefix echo
                     if raw.lower().startswith("vocabulary:"):
@@ -400,7 +441,8 @@ class Transcriber:
                                 compression_ratio_threshold=2.2,
                                 fp16=True,
                             )
-                            raw = res_retry.get("text", "").strip()
+                            retry_segs = res_retry.get("segments") or []
+                            raw = _filter_trailing_phantom_segments(retry_segs, audio_np) if retry_segs else res_retry.get("text", "").strip()
                         except Exception as e_retry:
                             print(f"[Scriber] Recovery re-decode warning: {e_retry}")
 

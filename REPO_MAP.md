@@ -123,6 +123,7 @@
 
 ### `backend/transcriber.py`
   > Scriber — Whisper Transcription Engine
+  - `def _filter_trailing_phantom_segments(segments, audio_np, sample_rate)`
   - `def has_repetition_loop(text)`
   - `def is_hallucination(text, custom_vocabulary)`
   - **class `Transcriber`**

@@ -122,6 +122,8 @@ class TestTranscriber(unittest.TestCase):
             ("we'll add their revisions. Thank you.", "we'll add their revisions."),
             ("we will add their revisions... Thank you.", "we will add their revisions"),
             ("Please make sure to follow up next week. Thanks for watching!", "Please make sure to follow up next week."),
+            ("Everything comes under that. I'm going to go.", "Everything comes under that."),
+            ("Everything comes under that. Goodbye.", "Everything comes under that."),
             ("Like and subscribe to our channel", "Like and subscribe to our channel"), # Full short phrase unchanged
         ]
         for raw, expected in cases:
@@ -130,6 +132,34 @@ class TestTranscriber(unittest.TestCase):
             else:
                 stripped = raw
             self.assertEqual(stripped, expected)
+
+    def test_filter_trailing_phantom_segments(self):
+        """Trailing segments decoded over silent/zero-padded 30s tail with low confidence must be dropped."""
+        from backend.transcriber import _filter_trailing_phantom_segments
+        sr = 16000
+        # 5.0s recording: 3.5s active speech + 1.5s quiet room noise
+        audio = np.zeros(5 * sr, dtype=np.float32)
+        t = np.linspace(0, 3.5, int(3.5 * sr))
+        audio[:int(3.5 * sr)] = 0.08 * np.sin(2 * np.pi * 220 * t)
+        audio[int(3.5 * sr):] = 0.004 * np.random.default_rng(42).standard_normal(int(1.5 * sr)).astype(np.float32)
+
+        segments = [
+            {"start": 0.0, "end": 3.5, "avg_logprob": -0.25, "text": " So everything comes under that."},
+            {"start": 3.5, "end": 33.5, "avg_logprob": -0.92, "text": " I'm going to go."},
+        ]
+        text = _filter_trailing_phantom_segments(segments, audio, sample_rate=sr)
+        self.assertEqual(text, "So everything comes under that.")
+
+        # Legitimate trailing segment with real speech energy must be preserved
+        audio_active = np.zeros(5 * sr, dtype=np.float32)
+        t5 = np.linspace(0, 5.0, 5 * sr)
+        audio_active[:] = 0.08 * np.sin(2 * np.pi * 220 * t5)
+        segments_active = [
+            {"start": 0.0, "end": 3.5, "avg_logprob": -0.25, "text": " First sentence."},
+            {"start": 3.5, "end": 4.9, "avg_logprob": -0.40, "text": " Second sentence."},
+        ]
+        text_active = _filter_trailing_phantom_segments(segments_active, audio_active, sample_rate=sr)
+        self.assertEqual(text_active, "First sentence. Second sentence.")
 
     def test_model_map_includes_turbo_variants(self):
         """Ensures MLX model map includes large-v3-turbo and large-v3-turbo-4bit."""
