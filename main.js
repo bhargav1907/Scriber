@@ -435,7 +435,12 @@ function sendToggle() {
 }
 
 function sendPasteLast() {
-  sendWS({ type: 'paste_last' });
+  console.log('[Scriber] ⌥⇧V triggered — requesting paste_last');
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'paste_last' }));
+  } else {
+    fetch(`${BACKEND_URL}/api/paste-last`, { method: 'POST', signal: AbortSignal.timeout(3000) }).catch(() => {});
+  }
 }
 
 // ─── Handle Messages from Backend ────────────────────────────────────
@@ -646,9 +651,10 @@ app.whenReady().then(() => {
   });
 
   // Register global hotkey: Option+Shift+V (⌥ ⇧ V — re-paste last dictation without touching clipboard)
-  globalShortcut.register('Alt+Shift+V', () => {
+  const pasteLastRegistered = globalShortcut.register('Alt+Shift+V', () => {
     sendPasteLast();
   });
+  console.log(`[Scriber] Global shortcut Alt+Shift+V registered: ${pasteLastRegistered}`);
 
   // Spawn Python backend
   spawnPythonBackend();

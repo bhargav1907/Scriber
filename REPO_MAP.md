@@ -102,6 +102,7 @@
   - `async def stop_recording()`
   - `async def handle_toggle()`
   - `async def handle_fn_action(action)`
+  - `def _wait_for_modifiers_release(timeout)`
   - `async def handle_paste_last()`
   - `async def _process_pipeline()`
   - `async def lifespan(app)`

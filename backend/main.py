@@ -238,6 +238,26 @@ async def handle_fn_action(action: str):
         await handle_toggle()
 
 
+def _wait_for_modifiers_release(timeout: float = 0.45):
+    """Wait briefly for physical Option/Shift/Control/Command keys to be released after a global hotkey."""
+    try:
+        import Quartz
+        modifier_mask = (
+            Quartz.kCGEventFlagMaskAlternate
+            | Quartz.kCGEventFlagMaskShift
+            | Quartz.kCGEventFlagMaskControl
+            | Quartz.kCGEventFlagMaskCommand
+        )
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            flags = Quartz.CGEventSourceFlagsState(Quartz.kCGEventSourceStateHIDSystemState)
+            if (flags & modifier_mask) == 0:
+                return
+            time.sleep(0.015)
+    except Exception:
+        time.sleep(0.12)
+
+
 async def handle_paste_last() -> dict:
     """Re-paste the most recent transcription without clobbering the user's clipboard."""
     now = time.time()
@@ -251,6 +271,7 @@ async def handle_paste_last() -> dict:
             text = (rows[0].get("cleaned_text") or rows[0].get("raw_text") or "").strip()
 
     if not text:
+        print("[Scriber] 📋 Paste-last skipped: no previous transcription found")
         return {"status": "ok", "pasted": False, "reason": "empty"}
 
     state.last_repaste_ts = now
@@ -258,6 +279,8 @@ async def handle_paste_last() -> dict:
     restore_clip = state.config.get("restore_clipboard", True)
     restore_del = float(state.config.get("restore_delay", 0.35))
 
+    print(f"[Scriber] 📋 Re-pasting last transcription ({len(text)} chars)")
+    await asyncio.to_thread(_wait_for_modifiers_release)
     ok = await asyncio.to_thread(
         paste_text,
         text,
