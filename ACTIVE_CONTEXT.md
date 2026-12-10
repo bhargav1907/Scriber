@@ -8,6 +8,9 @@
 ## 📌 Current Focus & Active Task
 - **Current System Status**: Core Scriber pipeline, liquid glass UI, single-key Quartz HID Cmd+V paste delivery, expressive punctuation priming, shorthand CRM note normalization, and 45-term vocabulary prompt capacity active. All 71 unit tests passing.
 - **Recent Resolutions**:
+  - **CoreAudio `RLock` Event-Loop Deadlock Fix ([`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py), [`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py))**:
+    - Diagnosed via `sample` stack trace: after sleep/wake, a background stream teardown (`FinishStoppingStream`) contended with `start()` (`AudioDeviceCreateIOProcID`) on CoreAudio's HAL mutex while `start()` held `_sd_lock` (`RLock`), and `_process_pipeline()` called `state.recorder.stop()` synchronously on the main `uvloop` event loop, deadlocking the entire FastAPI/WebSocket server on `rlock_acquire`.
+    - Offloaded `state.recorder.stop()` and `set_device()` to `asyncio.to_thread`, added a `5.0s` `asyncio.wait_for` timeout around `state.recorder.start()`, and used non-blocking `0.5s` `acquire(timeout=0.5)` in `AudioRecorder.stop()` standby timer scheduling.
   - **Instant Clipboard Restore (`0.35s`) & `Option+Shift+V` Re-Paste ([`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py), [`backend/config.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/config.py))**:
     - Reduced default `restore_delay` from `5.0s` to `0.35s` so the user's prior clipboard is restored right after paste without a 5-second hijack window.
     - Added `state.last_transcription` caching + `handle_paste_last()` (with SQLite `get_history(limit=1)` fallback and 400ms debounce), exposed via WebSocket (`paste_last`) and `POST /api/paste-last`.

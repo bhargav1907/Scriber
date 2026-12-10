@@ -148,7 +148,7 @@ async def start_recording():
 
     state.recorder.level_callback = level_cb
     try:
-        ok = await asyncio.to_thread(state.recorder.start)
+        ok = await asyncio.wait_for(asyncio.to_thread(state.recorder.start), timeout=5.0)
         if not ok:
             state.is_recording = False
             if state.config.get("audio_ducking", False):
@@ -156,6 +156,14 @@ async def start_recording():
             await broadcast({"type": "state", "state": "error", "message": "Mic stream failed"})
             schedule_delayed_idle(2.0)
             return
+    except asyncio.TimeoutError:
+        state.is_recording = False
+        if state.config.get("audio_ducking", False):
+            state.audio_ducker.unduck()
+        print("[Scriber] ⚠️ Audio device start timed out (CoreAudio busy); resetting state.")
+        await broadcast({"type": "state", "state": "error", "message": "Mic busy — tap Fn again"})
+        schedule_delayed_idle(2.0)
+        return
     except Exception as e:
         state.is_recording = False
         if state.config.get("audio_ducking", False):
@@ -294,8 +302,8 @@ async def handle_paste_last() -> dict:
 async def _process_pipeline():
     """Asynchronous pipeline: finalize concurrent streaming transcription → LLM cleanup → native paste → save."""
     try:
-        # 1. Stop recorder and get in-memory float32 audio
-        audio_np, duration, audio_path = state.recorder.stop()
+        # 1. Stop recorder and get in-memory float32 audio (offload from event loop)
+        audio_np, duration, audio_path = await asyncio.to_thread(state.recorder.stop)
 
         if audio_np is None or audio_np.size == 0:
             state.is_processing = False
@@ -618,7 +626,7 @@ async def api_update_config(body: dict):
     if "ollama_host" in sanitized:
         state.cleaner.host = sanitized["ollama_host"]
     if "input_device" in sanitized:
-        state.recorder.set_device(sanitized["input_device"])
+        await asyncio.to_thread(state.recorder.set_device, sanitized["input_device"])
 
     await broadcast({"type": "config", "config": state.config})
     return state.config

@@ -508,23 +508,30 @@ class AudioRecorder:
         # Keep stream in warm standby for 25 seconds of inactivity before closing.
         # This allows rapid follow-up dictations with 0ms latency while allowing
         # Bluetooth headphones to return to high-quality A2DP stereo playback afterwards.
-        with self._sd_lock:
-            if self._idle_timer:
-                self._idle_timer.cancel()
+        acquired = self._sd_lock.acquire(timeout=0.5)
+        if acquired:
+            try:
+                if self._idle_timer:
+                    self._idle_timer.cancel()
 
-            def _standby_timeout():
-                to_close = None
-                with self._sd_lock:
-                    if not self.recording and self.stream:
-                        to_close = self.stream
-                        self.stream = None
-                        self.active_device_id = None
-                if to_close:
-                    AudioRecorder._teardown_stream_async(to_close)
+                def _standby_timeout():
+                    to_close = None
+                    if self._sd_lock.acquire(timeout=0.5):
+                        try:
+                            if not self.recording and self.stream:
+                                to_close = self.stream
+                                self.stream = None
+                                self.active_device_id = None
+                        finally:
+                            self._sd_lock.release()
+                    if to_close:
+                        AudioRecorder._teardown_stream_async(to_close)
 
-            self._idle_timer = threading.Timer(25.0, _standby_timeout)
-            self._idle_timer.daemon = True
-            self._idle_timer.start()
+                self._idle_timer = threading.Timer(25.0, _standby_timeout)
+                self._idle_timer.daemon = True
+                self._idle_timer.start()
+            finally:
+                self._sd_lock.release()
 
         audio_np, filepath = self._process_audio()
         return audio_np, duration, filepath
