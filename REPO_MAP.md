@@ -102,6 +102,7 @@
   - `async def stop_recording()`
   - `async def handle_toggle()`
   - `async def handle_fn_action(action)`
+  - `async def handle_paste_last()`
   - `async def _process_pipeline()`
   - `async def lifespan(app)`
   - `async def ws_endpoint(websocket)` [@app.websocket]
@@ -113,6 +114,7 @@
   - `async def api_clear()` [@app.delete]
   - `async def api_get_config()` [@app.get]
   - `async def api_update_config(body)` [@app.post]
+  - `async def api_paste_last()` [@app.post]
 
 ### `backend/streaming_transcriber.py`
   > Scriber — Dictation Pipeline Orchestrator
@@ -166,6 +168,7 @@
   - `function scheduleReconnect()`
   - `function sendWS(data)`
   - `function sendToggle()`
+  - `function sendPasteLast()`
   - `function handleBackendMessage(msg)`
   - `function sendToAllRenderers(channel, data)`
   - `function setupIPC()`

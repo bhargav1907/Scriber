@@ -87,5 +87,46 @@ class TestApiEndpoints(unittest.TestCase):
         self.assertTrue(state.is_recording)
         state.is_recording = False
 
+    def test_default_restore_delay_is_instant(self):
+        from backend.config import DEFAULT_CONFIG
+        self.assertEqual(DEFAULT_CONFIG["restore_delay"], 0.35)
+
+    def test_paste_last_endpoint(self):
+        from unittest.mock import patch
+
+        # 1. Uses in-memory state.last_transcription first
+        state.last_transcription = "Hello from Scriber"
+        state.last_repaste_ts = 0.0
+        with patch("backend.main.paste_text", return_value=True) as mock_paste:
+            res = self.client.post("/api/paste-last")
+            self.assertEqual(res.status_code, 200)
+            data = res.json()
+            self.assertTrue(data["pasted"])
+            mock_paste.assert_called_once()
+            args, kwargs = mock_paste.call_args
+            self.assertEqual(args[0], "Hello from Scriber")
+            self.assertTrue(kwargs.get("restore_previous"))
+            self.assertLessEqual(kwargs.get("restore_delay", 5.0), 0.5)
+
+        # 2. Falls back to SQLite history when in-memory state is empty
+        state.last_transcription = ""
+        state.last_repaste_ts = 0.0
+        with patch("backend.main.get_history", return_value=[{"cleaned_text": "From SQLite", "raw_text": "from sqlite"}]), \
+             patch("backend.main.paste_text", return_value=True) as mock_paste:
+            res = self.client.post("/api/paste-last")
+            self.assertEqual(res.status_code, 200)
+            self.assertTrue(res.json()["pasted"])
+            self.assertEqual(mock_paste.call_args[0][0], "From SQLite")
+
+        # 3. Returns pasted=False when both memory and history are empty
+        state.last_transcription = ""
+        state.last_repaste_ts = 0.0
+        with patch("backend.main.get_history", return_value=[]), \
+             patch("backend.main.paste_text") as mock_paste:
+            res = self.client.post("/api/paste-last")
+            self.assertEqual(res.status_code, 200)
+            self.assertFalse(res.json()["pasted"])
+            mock_paste.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()

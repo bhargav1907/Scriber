@@ -57,7 +57,8 @@ Scriber keeps everything on your Mac by combining four local building blocks:
 
 ### Native macOS Experience
 - **Physical `Fn` Key Integration**: Swallows hardware keycode `63` via Quartz `kCGHIDEventTap` (preventing the macOS Emoji picker) with automatic sleep/wake recovery.
-- **Instant Paste & Clipboard Restoration**: Saves your existing `NSPasteboard` snapshot, pastes your transcription via single-key Quartz `Cmd+V` (with Accessibility API fallback), and restores your original clipboard after 5 seconds.
+- **Instant Paste & Clipboard Restoration**: Saves your existing `NSPasteboard` snapshot, pastes your transcription via single-key Quartz `Cmd+V` (with Accessibility API fallback), and restores your original clipboard right after (`0.35s`).
+- **On-Demand Re-Paste (`⌥ ⇧ V`)**: Missed the active cursor? Press `Option+Shift+V` anytime to re-paste your latest transcription without disturbing your regular clipboard.
 - **Warm-Stream CoreAudio Sync**: Keeps the microphone stream warm in standby for 25s for 0ms start latency, and automatically switches input when Bluetooth headphones (AirPods, etc.) connect or disconnect.
 - **Optional Audio Ducking**: Temporarily lowers system media volume while you speak to prevent speaker bleed.
 - **Live Latency Benchmarking**: Displays exact millisecond breakdowns (`Whisper` vs `LLM` vs `Total`) on the floating pill and dashboard.
@@ -220,6 +221,7 @@ On first launch, macOS requires two system permissions so Scriber can listen glo
 |---|---|---|
 | <kbd>Fn</kbd> *(Tap)* | Global (Any App) | Start recording → Tap again to polish & paste |
 | <kbd>⌥</kbd> <kbd>Space</kbd> | Global (Any App) | Secondary global dictation toggle |
+| <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>V</kbd> | Global (Any App) | Re-paste the last dictation at cursor (preserves clipboard) |
 | <kbd>⌘</kbd> <kbd>1</kbd> | Dashboard | Switch to **History** view |
 | <kbd>⌘</kbd> <kbd>,</kbd> or <kbd>⌘</kbd> <kbd>2</kbd> | Dashboard | Open **Preferences** |
 | <kbd>⌘</kbd> <kbd>R</kbd> | Dashboard | Refresh transcription history & stats |

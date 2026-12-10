@@ -8,6 +8,10 @@
 ## 📌 Current Focus & Active Task
 - **Current System Status**: Core Scriber pipeline, liquid glass UI, single-key Quartz HID Cmd+V paste delivery, expressive punctuation priming, shorthand CRM note normalization, and 45-term vocabulary prompt capacity active. All 71 unit tests passing.
 - **Recent Resolutions**:
+  - **Instant Clipboard Restore (`0.35s`) & `Option+Shift+V` Re-Paste ([`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py), [`backend/config.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/config.py))**:
+    - Reduced default `restore_delay` from `5.0s` to `0.35s` so the user's prior clipboard is restored right after paste without a 5-second hijack window.
+    - Added `state.last_transcription` caching + `handle_paste_last()` (with SQLite `get_history(limit=1)` fallback and 400ms debounce), exposed via WebSocket (`paste_last`) and `POST /api/paste-last`.
+    - Registered global Electron shortcut `Alt+Shift+V` (`⌥ ⇧ V`) and tray menu item **Paste Last Dictation (`⌥ ⇧ V`)** to re-paste the latest dictation on demand while preserving the user's regular clipboard. All 74 unit tests passing.
   - **Trailing Phantom Segment & Outro Hallucination Defense ([`backend/transcriber.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/transcriber.py))**:
     - Fixed trailing Whisper hallucinations (e.g., *"I'm going to go."*, *"Thank you."*) appended when a recording ends with 1–2s of ambient room noise that Whisper decodes in a new 30s zero-padded window.
     - Added `_filter_trailing_phantom_segments()` to drop trailing segments extending >2s past `audio_duration` with low confidence (`avg_logprob < -0.70`) or sitting over quiet ambient tails (`tail_rms < max(0.012, overall_rms * 0.35)` with `avg_logprob < -0.60`), while preserving real trailing speech.

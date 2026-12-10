@@ -61,6 +61,8 @@ class AppState:
         self.is_recording = False
         self.is_processing = False
         self.ui_sequence = 0
+        self.last_transcription = ""
+        self.last_repaste_ts = 0.0
         self.websocket_clients: set[WebSocket] = set()
         self.main_loop: asyncio.AbstractEventLoop | None = None
 
@@ -169,7 +171,7 @@ async def start_recording():
     word_reps = state.config.get("word_replacements", {})
     app_name = state.current_app.get("name") if state.current_app else None
     restore_clip = state.config.get("restore_clipboard", True)
-    restore_del = float(state.config.get("restore_delay", 5.0))
+    restore_del = float(state.config.get("restore_delay", 0.35))
 
     state.streaming_transcriber = StreamingTranscriber(
         transcriber=state.transcriber,
@@ -236,6 +238,36 @@ async def handle_fn_action(action: str):
         await handle_toggle()
 
 
+async def handle_paste_last() -> dict:
+    """Re-paste the most recent transcription without clobbering the user's clipboard."""
+    now = time.time()
+    if now - state.last_repaste_ts < 0.40:
+        return {"status": "ok", "pasted": False, "reason": "debounced"}
+
+    text = (state.last_transcription or "").strip()
+    if not text:
+        rows = get_history(limit=1, offset=0)
+        if rows:
+            text = (rows[0].get("cleaned_text") or rows[0].get("raw_text") or "").strip()
+
+    if not text:
+        return {"status": "ok", "pasted": False, "reason": "empty"}
+
+    state.last_repaste_ts = now
+    state.last_transcription = text
+    restore_clip = state.config.get("restore_clipboard", True)
+    restore_del = float(state.config.get("restore_delay", 0.35))
+
+    ok = await asyncio.to_thread(
+        paste_text,
+        text,
+        restore_previous=restore_clip,
+        restore_delay=restore_del,
+        target_app=None,
+    )
+    return {"status": "ok", "pasted": bool(ok)}
+
+
 async def _process_pipeline():
     """Asynchronous pipeline: finalize concurrent streaming transcription → LLM cleanup → native paste → save."""
     try:
@@ -284,8 +316,9 @@ async def _process_pipeline():
             schedule_delayed_idle(2.0)
             return
 
-        # 3. Save to history
+        # 3. Save to history and cache latest transcription for Option+Shift+V re-paste
         save_transcription(raw_text, cleaned_text, duration, state.config.get("whisper_model", "large-v3-turbo"))
+        state.last_transcription = cleaned_text
 
         word_count = len(cleaned_text.split())
 
@@ -461,6 +494,9 @@ async def ws_endpoint(websocket: WebSocket):
             if msg_type == "toggle_recording":
                 await handle_toggle()
 
+            elif msg_type == "paste_last":
+                await handle_paste_last()
+
             elif msg_type == "refresh_devices":
                 devices = AudioRecorder.get_input_devices(force_refresh=True)
                 await websocket.send_json({
@@ -563,6 +599,11 @@ async def api_update_config(body: dict):
 
     await broadcast({"type": "config", "config": state.config})
     return state.config
+
+
+@app.post("/api/paste-last")
+async def api_paste_last():
+    return await handle_paste_last()
 
 
 # ---------------------------------------------------------------------------

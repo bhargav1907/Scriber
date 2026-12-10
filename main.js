@@ -287,6 +287,7 @@ function createTray() {
     { label: 'Scriber', enabled: false },
     { type: 'separator' },
     { label: 'Toggle Recording  (Fn / ⌥ Space)', click: () => sendToggle() },
+    { label: 'Paste Last Dictation  (⌥ ⇧ V)', click: () => sendPasteLast() },
     { label: 'Open Scriber', click: () => { mainWindow.show(); mainWindow.focus(); } },
     { type: 'separator' },
     { label: 'Quit Scriber', click: () => { app.isQuitting = true; app.quit(); } },
@@ -431,6 +432,10 @@ function sendWS(data) {
 
 function sendToggle() {
   sendWS({ type: 'toggle_recording' });
+}
+
+function sendPasteLast() {
+  sendWS({ type: 'paste_last' });
 }
 
 // ─── Handle Messages from Backend ────────────────────────────────────
@@ -638,6 +643,11 @@ app.whenReady().then(() => {
   // Note: Hardware Fn key is also monitored directly by the Python backend via Quartz!
   globalShortcut.register('Alt+Space', () => {
     sendToggle();
+  });
+
+  // Register global hotkey: Option+Shift+V (⌥ ⇧ V — re-paste last dictation without touching clipboard)
+  globalShortcut.register('Alt+Shift+V', () => {
+    sendPasteLast();
   });
 
   // Spawn Python backend
