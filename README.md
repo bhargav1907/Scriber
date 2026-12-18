@@ -57,7 +57,7 @@ Scriber keeps everything on your Mac by combining four local building blocks:
 
 ### Native macOS Experience
 - **Physical `Fn` Key Integration**: Swallows hardware keycode `63` via Quartz `kCGHIDEventTap` (preventing the macOS Emoji picker) with automatic sleep/wake recovery.
-- **Instant Paste & Clipboard Restoration**: Saves your existing `NSPasteboard` snapshot, pastes your transcription via single-key Quartz `Cmd+V` (with Accessibility API fallback), and restores your original clipboard right after (`0.35s`).
+- **Instant Paste & Clipboard Restoration**: Saves your existing `NSPasteboard` snapshot, pastes your transcription via single-key Quartz `Cmd+V` (with Accessibility API fallback), and restores your original clipboard right after (`1.0s`).
 - **On-Demand Re-Paste (`⌥ ⇧ V`)**: Missed the active cursor? Press `Option+Shift+V` anytime to re-paste your latest transcription without disturbing your regular clipboard.
 - **Warm-Stream CoreAudio Sync**: Keeps the microphone stream warm in standby for 25s for 0ms start latency, and automatically switches input when Bluetooth headphones (AirPods, etc.) connect or disconnect.
 - **Optional Audio Ducking**: Temporarily lowers system media volume while you speak to prevent speaker bleed.

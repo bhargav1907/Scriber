@@ -179,7 +179,7 @@ async def start_recording():
     word_reps = state.config.get("word_replacements", {})
     app_name = state.current_app.get("name") if state.current_app else None
     restore_clip = state.config.get("restore_clipboard", True)
-    restore_del = float(state.config.get("restore_delay", 0.35))
+    restore_del = float(state.config.get("restore_delay", 1.0))
 
     state.streaming_transcriber = StreamingTranscriber(
         transcriber=state.transcriber,
@@ -285,7 +285,7 @@ async def handle_paste_last() -> dict:
     state.last_repaste_ts = now
     state.last_transcription = text
     restore_clip = state.config.get("restore_clipboard", True)
-    restore_del = float(state.config.get("restore_delay", 0.35))
+    restore_del = float(state.config.get("restore_delay", 1.0))
 
     print(f"[Scriber] 📋 Re-pasting last transcription ({len(text)} chars)")
     await asyncio.to_thread(_wait_for_modifiers_release)

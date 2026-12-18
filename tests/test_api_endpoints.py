@@ -89,7 +89,7 @@ class TestApiEndpoints(unittest.TestCase):
 
     def test_default_restore_delay_is_instant(self):
         from backend.config import DEFAULT_CONFIG
-        self.assertEqual(DEFAULT_CONFIG["restore_delay"], 0.35)
+        self.assertEqual(DEFAULT_CONFIG["restore_delay"], 1.0)
 
     def test_paste_last_endpoint(self):
         from unittest.mock import patch
@@ -106,7 +106,7 @@ class TestApiEndpoints(unittest.TestCase):
             args, kwargs = mock_paste.call_args
             self.assertEqual(args[0], "Hello from Scriber")
             self.assertTrue(kwargs.get("restore_previous"))
-            self.assertLessEqual(kwargs.get("restore_delay", 5.0), 0.5)
+            self.assertLessEqual(kwargs.get("restore_delay", 5.0), 1.0)
 
         # 2. Falls back to SQLite history when in-memory state is empty
         state.last_transcription = ""

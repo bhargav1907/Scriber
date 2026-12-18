@@ -18,7 +18,7 @@ DEFAULT_CONFIG = {
     "ollama_host": "http://localhost:11434",
     "auto_paste": True,
     "restore_clipboard": True,
-    "restore_delay": 0.35,
+    "restore_delay": 1.0,
     "sound_effects": True,
     "input_device": None,
     "dictation_mode": "auto",  # auto, browser, general, email, code, notes, chat, raw
