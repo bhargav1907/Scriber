@@ -357,7 +357,10 @@ class AudioRecorder:
         if self.recording:
             return True
 
-        with self._sd_lock:
+        if not self._sd_lock.acquire(timeout=1.5):
+            print("[Scriber] ⚠️ Audio device lock busy, skipping start.")
+            return False
+        try:
             # Cancel standby idle timer if running
             if self._idle_timer:
                 self._idle_timer.cancel()
@@ -445,12 +448,18 @@ class AudioRecorder:
 
             print(f"[Scriber] 🎙️ Opening microphone stream on: '{device_label}' (device_id={target_device})")
 
-            # Attempt to open stream at 16000 Hz. If device rejects it, fallback to device default rate
+            # Open at hardware native rate (dev_sr) first to avoid macOS CoreAudio AUHAL sample-rate
+            # converter AudioUnitGetProperty calls inside IOWorkLoop (prevents ABBA teardown deadlock).
+            # _process_audio() cleanly resamples to 16 kHz via scipy.signal.resample_poly.
             opened = False
-            candidates = [self.sample_rate]
-            if dev_sr and dev_sr not in candidates:
+            candidates = []
+            if dev_sr:
                 candidates.append(dev_sr)
-            candidates.extend([48000, 44100])
+            if self.sample_rate not in candidates:
+                candidates.append(self.sample_rate)
+            for fallback_sr in (48000, 44100):
+                if fallback_sr not in candidates:
+                    candidates.append(fallback_sr)
 
             with silence_c_output():
                 for sr in candidates:
@@ -511,6 +520,8 @@ class AudioRecorder:
                 self.recording = False
                 AudioRecorder._is_any_recording = False
                 return False
+        finally:
+            self._sd_lock.release()
 
         # 🛡️ 2. Acoustic Hardware Synchronization (performed outside lock to prevent blocking event loop):
         # External Bluetooth devices (AirPods, Bose, etc.) negotiate SCO audio links over 500-900ms.

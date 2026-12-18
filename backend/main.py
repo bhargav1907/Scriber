@@ -160,9 +160,9 @@ async def start_recording():
         state.is_recording = False
         if state.config.get("audio_ducking", False):
             state.audio_ducker.unduck()
-        print("[Scriber] ⚠️ Audio device start timed out (CoreAudio busy); resetting state.")
-        await broadcast({"type": "state", "state": "error", "message": "Mic busy — tap Fn again"})
-        schedule_delayed_idle(2.0)
+        print("[Scriber] ⚠️ CoreAudio deadlocked during start (timeout); restarting backend for clean HAL recovery.")
+        await broadcast({"type": "state", "state": "error", "message": "Resetting audio engine…"})
+        threading.Timer(0.15, os._exit, args=[1]).start()
         return
     except Exception as e:
         state.is_recording = False

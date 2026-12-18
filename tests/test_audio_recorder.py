@@ -193,5 +193,42 @@ class TestAudioRecorder(unittest.TestCase):
             release_lock.set()
             t.join(timeout=1.0)
 
+    def test_start_prefers_native_samplerate_and_lock_timeout(self):
+        """start() should open at device's native sample rate first (avoids AUHAL SRC deadlock) and fail fast if _sd_lock is stuck."""
+        import threading
+        from unittest.mock import MagicMock
+
+        rec = AudioRecorder(sample_rate=16000)
+        with patch("backend.audio_recorder.get_coreaudio_default_input_name", return_value="MacBook Pro Microphone"), \
+             patch("backend.audio_recorder.sd.query_devices", return_value={"index": 2, "name": "MacBook Pro Microphone", "default_samplerate": 48000.0}), \
+             patch("backend.audio_recorder.sd.InputStream") as mock_stream, \
+             patch.object(rec._first_audio_event, "wait"):
+            mock_inst = MagicMock()
+            mock_inst.active = True
+            mock_stream.return_value = mock_inst
+            ok = rec.start()
+            self.assertTrue(ok)
+            self.assertEqual(mock_stream.call_args.kwargs["samplerate"], 48000)
+            self.assertEqual(rec.active_sample_rate, 48000)
+        rec.close()
+
+        # If _sd_lock is held by another thread, start() must fail fast instead of hanging indefinitely
+        lock_acquired = threading.Event()
+        release_lock = threading.Event()
+
+        def _hold():
+            with AudioRecorder._sd_lock:
+                lock_acquired.set()
+                release_lock.wait(timeout=3.0)
+
+        t = threading.Thread(target=_hold, daemon=True)
+        t.start()
+        lock_acquired.wait(timeout=1.0)
+        try:
+            self.assertFalse(rec.start())
+        finally:
+            release_lock.set()
+            t.join(timeout=1.0)
+
 if __name__ == "__main__":
     unittest.main()
