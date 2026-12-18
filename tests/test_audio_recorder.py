@@ -160,5 +160,38 @@ class TestAudioRecorder(unittest.TestCase):
         # 16000 speech samples + 250ms (4000 samples) post-roll = 20000 samples
         self.assertEqual(len(audio_np), 20000)
 
+    def test_refresh_skips_during_teardown_and_nonblocking_cache(self):
+        """refresh_devices() must skip Pa_Terminate while teardown is active, and get_input_devices() must not deadlock when _sd_lock is held."""
+        import threading
+        # 1. Active teardown must block refresh_devices from calling sd._terminate()
+        orig_teardowns = AudioRecorder._active_teardowns
+        AudioRecorder._active_teardowns = 1
+        try:
+            with patch("backend.audio_recorder.sd._terminate") as mock_term:
+                AudioRecorder.refresh_devices()
+                mock_term.assert_not_called()
+        finally:
+            AudioRecorder._active_teardowns = orig_teardowns
+
+        # 2. If _sd_lock is held by another thread, get_input_devices() must return cached devices without hanging
+        AudioRecorder._cached_devices = {"devices": [{"id": 99, "name": "CachedMic"}], "default_name": "CachedMic", "default_id": 99}
+        lock_acquired = threading.Event()
+        release_lock = threading.Event()
+
+        def _hold_lock():
+            with AudioRecorder._sd_lock:
+                lock_acquired.set()
+                release_lock.wait(timeout=3.0)
+
+        t = threading.Thread(target=_hold_lock, daemon=True)
+        t.start()
+        lock_acquired.wait(timeout=1.0)
+        try:
+            res = AudioRecorder.get_input_devices(force_refresh=False)
+            self.assertEqual(res["default_name"], "CachedMic")
+        finally:
+            release_lock.set()
+            t.join(timeout=1.0)
+
 if __name__ == "__main__":
     unittest.main()

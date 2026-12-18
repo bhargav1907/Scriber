@@ -24,6 +24,7 @@
     - `def _teardown_stream_async(stream_obj)`
     - `def close(self)`
     - `def refresh_devices(cls)`
+    - `def get_cached_input_devices(cls)`
     - `def get_input_devices(cls, force_refresh)`
     - `def check_for_device_changes(cls)`
     - `def start(self)`

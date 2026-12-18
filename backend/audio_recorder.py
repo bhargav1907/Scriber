@@ -162,6 +162,9 @@ class AudioRecorder:
     _last_ca_default: str | None = None
     _last_ca_count: int | None = None
     _sd_lock = threading.RLock()
+    _teardown_lock = threading.Lock()
+    _active_teardowns: int = 0
+    _cached_devices: dict = {"devices": [], "default_name": "Unknown", "default_id": None}
 
     def __init__(self, sample_rate: int = 16000, channels: int = 1, device: int | str | None = None):
         self.sample_rate = sample_rate
@@ -192,20 +195,27 @@ class AudioRecorder:
         if not stream_obj:
             return
 
+        with AudioRecorder._teardown_lock:
+            AudioRecorder._active_teardowns += 1
+
         def _worker():
             try:
-                if getattr(stream_obj, "active", False):
-                    stream_obj.stop()
-            except Exception:
-                pass
-            try:
-                stream_obj.abort()
-            except Exception:
-                pass
-            try:
-                stream_obj.close()
-            except Exception:
-                pass
+                try:
+                    if getattr(stream_obj, "active", False):
+                        stream_obj.stop()
+                except Exception:
+                    pass
+                try:
+                    stream_obj.abort()
+                except Exception:
+                    pass
+                try:
+                    stream_obj.close()
+                except Exception:
+                    pass
+            finally:
+                with AudioRecorder._teardown_lock:
+                    AudioRecorder._active_teardowns = max(0, AudioRecorder._active_teardowns - 1)
 
         threading.Thread(target=_worker, daemon=True).start()
 
@@ -231,25 +241,36 @@ class AudioRecorder:
     @classmethod
     def refresh_devices(cls) -> None:
         """Force PortAudio to re-enumerate CoreAudio devices so newly connected Bluetooth/USB devices appear.
-        Silences low-level PortAudio C AUHAL stderr output for dormant virtual devices (Zoom, Virtual Desktop).
+        Skips Pa_Terminate if a recording or async stream teardown is active (prevents CoreAudio HAL deadlock).
         """
-        if cls._is_any_recording:
+        if cls._is_any_recording or cls._active_teardowns > 0:
             return
-        with cls._sd_lock:
+        if not cls._sd_lock.acquire(timeout=0.8):
+            return
+        try:
             with silence_stderr():
                 try:
                     sd._terminate()
                     sd._initialize()
                 except Exception as e:
                     print(f"[Scriber] Could not refresh sounddevice: {e}")
+        finally:
+            cls._sd_lock.release()
+
+    @classmethod
+    def get_cached_input_devices(cls) -> dict:
+        """Return the last successfully enumerated device dict without acquiring PortAudio locks."""
+        return cls._cached_devices
 
     @classmethod
     def get_input_devices(cls, force_refresh: bool = False) -> dict:
         """Return dict with available devices and currently active system default device info."""
-        if force_refresh and not cls._is_any_recording:
+        if force_refresh and not cls._is_any_recording and cls._active_teardowns == 0:
             cls.refresh_devices()
 
-        with cls._sd_lock:
+        if not cls._sd_lock.acquire(timeout=0.8):
+            return cls._cached_devices
+        try:
             devices = []
             default_name = "Unknown"
             default_idx = None
@@ -275,11 +296,16 @@ class AudioRecorder:
                 except Exception as e:
                     print(f"[Scriber] Error querying input devices: {e}")
 
-            return {
+            result = {
                 "devices": devices,
                 "default_name": default_name,
                 "default_id": default_idx,
             }
+            if devices or default_name != "Unknown":
+                cls._cached_devices = result
+            return result
+        finally:
+            cls._sd_lock.release()
 
     @classmethod
     def check_for_device_changes(cls) -> tuple[bool, dict]:

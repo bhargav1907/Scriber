@@ -506,6 +506,14 @@ async def ws_endpoint(websocket: WebSocket):
     # Send the current state + config on connect
     app_info = get_frontmost_app()
     state.current_app = app_info
+    try:
+        init_devices = await asyncio.wait_for(
+            asyncio.to_thread(AudioRecorder.get_input_devices, False),
+            timeout=1.5,
+        )
+    except Exception:
+        init_devices = AudioRecorder.get_cached_input_devices()
+
     await websocket.send_json({
         "type": "init",
         "state": "recording" if state.is_recording else ("processing" if state.is_processing else "idle"),
@@ -513,7 +521,7 @@ async def ws_endpoint(websocket: WebSocket):
         "whisper_ready": state.transcriber.is_ready,
         "active_app": app_info,
         "mode": state.current_mode,
-        "audio_devices": AudioRecorder.get_input_devices(force_refresh=False),
+        "audio_devices": init_devices,
         "stats": get_stats(),
     })
 
@@ -529,7 +537,13 @@ async def ws_endpoint(websocket: WebSocket):
                 await handle_paste_last()
 
             elif msg_type == "refresh_devices":
-                devices = AudioRecorder.get_input_devices(force_refresh=True)
+                try:
+                    devices = await asyncio.wait_for(
+                        asyncio.to_thread(AudioRecorder.get_input_devices, True),
+                        timeout=2.5,
+                    )
+                except Exception:
+                    devices = AudioRecorder.get_cached_input_devices()
                 await websocket.send_json({
                     "type": "audio_devices_update",
                     "audio_devices": devices,
@@ -554,6 +568,13 @@ async def ws_endpoint(websocket: WebSocket):
 @app.get("/api/health")
 async def health():
     ollama_ok = await state.cleaner.check_connection()
+    try:
+        devices = await asyncio.wait_for(
+            asyncio.to_thread(AudioRecorder.get_input_devices, False),
+            timeout=1.5,
+        )
+    except Exception:
+        devices = AudioRecorder.get_cached_input_devices()
     return {
         "status": "ok",
         "whisper_model": state.config.get("whisper_model"),
@@ -561,7 +582,7 @@ async def health():
         "ollama_connected": ollama_ok,
         "is_recording": state.is_recording,
         "is_processing": state.is_processing,
-        "audio_devices": AudioRecorder.get_input_devices(),
+        "audio_devices": devices,
         "stats": get_stats(),
     }
 
@@ -573,7 +594,13 @@ async def api_stats():
 
 @app.get("/api/audio-devices")
 async def api_audio_devices():
-    return AudioRecorder.get_input_devices()
+    try:
+        return await asyncio.wait_for(
+            asyncio.to_thread(AudioRecorder.get_input_devices, False),
+            timeout=2.5,
+        )
+    except Exception:
+        return AudioRecorder.get_cached_input_devices()
 
 
 @app.get("/api/history")
