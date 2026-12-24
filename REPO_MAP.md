@@ -162,6 +162,8 @@
   - `function showWidget()`
   - `function hideWidget()`
   - `function createMainWindow()`
+  - `function buildTrayContextMenu()`
+  - `function setOptionSpaceShortcut(enabled)`
   - `function createTray()`
   - `function cleanupStaleBackendOnPort()`
   - `function spawnPythonBackend()`

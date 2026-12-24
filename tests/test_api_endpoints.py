@@ -90,6 +90,7 @@ class TestApiEndpoints(unittest.TestCase):
     def test_default_restore_delay_is_instant(self):
         from backend.config import DEFAULT_CONFIG
         self.assertEqual(DEFAULT_CONFIG["restore_delay"], 1.0)
+        self.assertFalse(DEFAULT_CONFIG["option_space_enabled"])
 
     def test_paste_last_endpoint(self):
         from unittest.mock import patch

@@ -28,6 +28,7 @@ DEFAULT_CONFIG = {
     ],
     "word_replacements": {"btw": "by the way", "lgtm": "Looks good to me!"},
     "audio_ducking": False,
+    "option_space_enabled": False,
 }
 
 

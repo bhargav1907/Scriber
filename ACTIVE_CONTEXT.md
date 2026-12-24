@@ -8,6 +8,9 @@
 ## 📌 Current Focus & Active Task
 - **Current System Status**: Core Scriber pipeline, liquid glass UI, single-key Quartz HID Cmd+V paste delivery, expressive punctuation priming, shorthand CRM note normalization, and 45-term vocabulary prompt capacity active. All 71 unit tests passing.
 - **Recent Resolutions**:
+  - **Optional Secondary Hotkey `Option+Space` ([`main.js`](file:///Users/bhargavsinguluri/Documents/Scriber/main.js), [`backend/config.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/config.py), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py), [`src/index.html`](file:///Users/bhargavsinguluri/Documents/Scriber/src/index.html), [`src/renderer.js`](file:///Users/bhargavsinguluri/Documents/Scriber/src/renderer.js))**:
+    - Made `Alt+Space` (`⌥ Space`) opt-in via `option_space_enabled` (default `False`) so it doesn't conflict with other apps.
+    - Dynamically registers/unregisters `Alt+Space` and updates the tray menu label on config load/change.
   - **CoreAudio AUHAL ABBA Deadlock & Self-Healing Reset ([`backend/audio_recorder.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/audio_recorder.py), [`backend/main.py`](file:///Users/bhargavsinguluri/Documents/Scriber/backend/main.py))**:
     - Root-caused `"Mic busy — tap Fn again"` via `sample`: opening streams at `16000 Hz` on `48000 Hz` hardware forced CoreAudio AUHAL's internal sample-rate converter (`AudioUnitGetProperty` inside `IOWorkLoop`), causing an ABBA mutex deadlock against `_teardown_stream_async`'s `AudioOutputUnitStop` (`std::recursive_mutex` vs `HALB_Mutex`).
     - Changed `AudioRecorder.start()` to open at the hardware's native `dev_sr` first (bypassing AUHAL SRC, using SciPy `resample_poly` in `_process_audio`) with a `1.5s` `_sd_lock` timeout, and added self-healing `os._exit(1)` on `start_recording()` timeout so Electron automatically respawns a clean CoreAudio HAL client.

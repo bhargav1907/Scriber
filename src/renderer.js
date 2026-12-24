@@ -38,6 +38,7 @@ const settingAudioDucking = document.getElementById('settingAudioDucking');
 const settingLLMCleanup   = document.getElementById('settingLLMCleanup');
 const settingAutoPaste    = document.getElementById('settingAutoPaste');
 const settingRestoreClipboard = document.getElementById('settingRestoreClipboard');
+const settingOptionSpace  = document.getElementById('settingOptionSpace');
 const settingLLMModel     = document.getElementById('settingLLMModel');
 const settingOllamaHost   = document.getElementById('settingOllamaHost');
 const btnClearHistory     = document.getElementById('btnClearHistory');
@@ -509,6 +510,7 @@ function applyConfig(config) {
   settingLLMCleanup.checked = config.llm_cleanup_enabled !== false;
   settingAutoPaste.checked = config.auto_paste !== false;
   if (settingRestoreClipboard) settingRestoreClipboard.checked = config.restore_clipboard !== false;
+  if (settingOptionSpace) settingOptionSpace.checked = config.option_space_enabled === true;
   settingAudioDucking.checked = config.audio_ducking === true;
   settingLLMModel.value = config.llm_model || 'llama3.2:3b';
   settingOllamaHost.value = config.ollama_host || 'http://localhost:11434';
@@ -575,6 +577,13 @@ settingInputDevice.addEventListener('change', () => {
 
 settingWhisperModel.addEventListener('change', () => sendConfigUpdate('whisper_model', settingWhisperModel.value));
 settingAudioDucking.addEventListener('change', () => sendConfigUpdate('audio_ducking', settingAudioDucking.checked));
+if (settingOptionSpace) {
+  settingOptionSpace.addEventListener('change', () => {
+    const enabled = settingOptionSpace.checked;
+    sendConfigUpdate('option_space_enabled', enabled);
+    showToast(enabled ? '⌥ Space hotkey enabled' : '⌥ Space hotkey disabled');
+  });
+}
 settingLLMCleanup.addEventListener('change', () => {
   const enabled = settingLLMCleanup.checked;
   sendConfigUpdate('llm_cleanup_enabled', enabled);

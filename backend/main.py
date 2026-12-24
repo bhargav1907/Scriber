@@ -484,6 +484,7 @@ ALLOWED_CONFIG_TYPES = {
     "dictation_mode": (str,),
     "input_device": (str, int, type(None)),
     "audio_ducking": (bool,),
+    "option_space_enabled": (bool,),
     "llm_cleanup_enabled": (bool,),
     "auto_paste": (bool,),
     "restore_clipboard": (bool,),

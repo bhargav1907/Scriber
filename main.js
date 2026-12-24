@@ -277,24 +277,59 @@ function createMainWindow() {
 
 // ─── Tray ────────────────────────────────────────────────────────────
 
+let optionSpaceEnabled = false;
+
+function buildTrayContextMenu() {
+  const toggleLabel = optionSpaceEnabled
+    ? 'Toggle Recording  (Fn / ⌥ Space)'
+    : 'Toggle Recording  (Fn)';
+  return Menu.buildFromTemplate([
+    { label: 'Scriber', enabled: false },
+    { type: 'separator' },
+    { label: toggleLabel, click: () => sendToggle() },
+    { label: 'Paste Last Dictation  (⌥ ⇧ V)', click: () => sendPasteLast() },
+    { label: 'Open Scriber', click: () => { mainWindow.show(); mainWindow.focus(); } },
+    { type: 'separator' },
+    { label: 'Quit Scriber', click: () => { app.isQuitting = true; app.quit(); } },
+  ]);
+}
+
+function setOptionSpaceShortcut(enabled) {
+  const want = Boolean(enabled);
+  if (want === optionSpaceEnabled && globalShortcut.isRegistered('Alt+Space') === want) {
+    return;
+  }
+  optionSpaceEnabled = want;
+  try {
+    if (want) {
+      if (!globalShortcut.isRegistered('Alt+Space')) {
+        const ok = globalShortcut.register('Alt+Space', () => {
+          sendToggle();
+        });
+        console.log(`[Scriber] Global shortcut Alt+Space registered: ${ok}`);
+      }
+    } else {
+      if (globalShortcut.isRegistered('Alt+Space')) {
+        globalShortcut.unregister('Alt+Space');
+        console.log('[Scriber] Global shortcut Alt+Space unregistered');
+      }
+    }
+  } catch (err) {
+    console.warn('[Scriber] Alt+Space shortcut toggle error:', err);
+  }
+  if (tray) {
+    tray.setContextMenu(buildTrayContextMenu());
+  }
+}
+
 function createTray() {
   const buf = makeTrayIcon('idle');
   const img = nativeImage.createFromBuffer(buf, { width: 22, height: 22 });
   img.setTemplateImage(true);
   tray = new Tray(img);
 
-  const contextMenu = Menu.buildFromTemplate([
-    { label: 'Scriber', enabled: false },
-    { type: 'separator' },
-    { label: 'Toggle Recording  (Fn / ⌥ Space)', click: () => sendToggle() },
-    { label: 'Paste Last Dictation  (⌥ ⇧ V)', click: () => sendPasteLast() },
-    { label: 'Open Scriber', click: () => { mainWindow.show(); mainWindow.focus(); } },
-    { type: 'separator' },
-    { label: 'Quit Scriber', click: () => { app.isQuitting = true; app.quit(); } },
-  ]);
-
   tray.setToolTip('Scriber — Voice to Text');
-  tray.setContextMenu(contextMenu);
+  tray.setContextMenu(buildTrayContextMenu());
   tray.on('click', () => { mainWindow.show(); mainWindow.focus(); });
 }
 
@@ -486,6 +521,9 @@ function handleBackendMessage(msg) {
       if (msg.stats) {
         sendToAllRenderers('stats-update', msg.stats);
       }
+      if (msg.config && typeof msg.config.option_space_enabled === 'boolean') {
+        setOptionSpaceShortcut(msg.config.option_space_enabled);
+      }
       if (msg.state === 'done') {
         ipcMain.emit('fetch-stats');
       }
@@ -500,6 +538,9 @@ function handleBackendMessage(msg) {
       break;
 
     case 'config':
+      if (msg.config && typeof msg.config.option_space_enabled === 'boolean') {
+        setOptionSpaceShortcut(msg.config.option_space_enabled);
+      }
       sendToAllRenderers('config-change', msg);
       break;
 
@@ -581,6 +622,9 @@ function setupIPC() {
   });
 
   ipcMain.on('update-config', async (_e, cfg) => {
+    if (cfg && typeof cfg.option_space_enabled === 'boolean') {
+      setOptionSpaceShortcut(cfg.option_space_enabled);
+    }
     try {
       await fetch(`${BACKEND_URL}/api/config`, {
         method: 'POST',
@@ -644,11 +688,9 @@ app.whenReady().then(() => {
   createMainWindow();
   setupIPC();
 
-  // Register global hotkey: Option+Space (⌥ Space — standard dictation hotkey, no conflicts)
-  // Note: Hardware Fn key is also monitored directly by the Python backend via Quartz!
-  globalShortcut.register('Alt+Space', () => {
-    sendToggle();
-  });
+  // Option+Space (⌥ Space) is now optional and synced from config (option_space_enabled)
+  // so it never steals Option+Space from other apps when disabled.
+  // Hardware Fn key is monitored directly by the Python backend via Quartz!
 
   // Register global hotkey: Option+Shift+V (⌥ ⇧ V — re-paste last dictation without touching clipboard)
   const pasteLastRegistered = globalShortcut.register('Alt+Shift+V', () => {
